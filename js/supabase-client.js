@@ -76,6 +76,7 @@ const SupabaseService = (() => {
     show_prices: true,
     allow_multiple_items: true,
     categories: DEFAULT_CATEGORIES,
+    admin_pin_hash: '',
     dpo_contact: 'privacidade@loja.com.br'
   };
 

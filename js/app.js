@@ -751,16 +751,23 @@ const App = (() => {
 
   /**
    * ==========================================================================
-   * ÁREA DO ADMINISTRADOR COM SENHA OBRIGATÓRIA (SHA-256)
+   * ÁREA DO ADMINISTRADOR COM SENHA OBRIGATÓRIA (SHA-256 SINCRONIZADO NA NUVEM)
    * ==========================================================================
-   * - Se ainda não existe senha cadastrada: pede ao dono para criar sua senha
-   *   administrativa no primeiro acesso.
-   * - Se já existe senha cadastrada: exige a senha antes de exibir qualquer
-   *   opção de cadastro ou configuração.
    */
+  function getStoredAdminPinHash() {
+    return (state.settings && state.settings.admin_pin_hash) || localStorage.getItem(ADMIN_PIN_HASH_KEY) || '';
+  }
+
+  function toggleAdminPasswordVisibility(inputIds, checked) {
+    inputIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.type = checked ? 'text' : 'password';
+    });
+  }
+
   function openAdminModal() {
     openModal('admin-modal');
-    const savedPinHash = localStorage.getItem(ADMIN_PIN_HASH_KEY);
+    const savedPinHash = getStoredAdminPinHash();
 
     if (!savedPinHash) {
       renderAdminFirstTimeSetup();
@@ -784,7 +791,7 @@ const App = (() => {
         <div class="empty-icon-circle" style="margin-bottom: var(--space-3);">🔐</div>
         <h3 class="text-title2" style="margin-bottom: var(--space-2);">Criar Senha do Administrador</h3>
         <p class="text-subhead text-secondary" style="margin-bottom: var(--space-5);">
-          Para garantir que <strong>somente você (administrador)</strong> possa cadastrar produtos e alterar o WhatsApp da loja, defina sua senha de acesso agora.
+          Defina uma senha para que <strong>somente você (administrador)</strong> possa cadastrar produtos e alterar o site em qualquer aparelho.
         </p>
         <form onsubmit="App.handleCreateInitialPassword(event)" style="text-align: left;">
           <div class="form-group">
@@ -808,6 +815,11 @@ const App = (() => {
               required
             />
           </div>
+          <label class="flex items-center gap-2 cursor-pointer" style="margin-bottom: var(--space-4); font-size: 13px; color: var(--label-secondary);">
+            <input type="checkbox" onchange="App.toggleAdminPasswordVisibility(['init-admin-pass', 'init-admin-pass-confirm'], this.checked)" style="width: 18px; height: 18px; -webkit-appearance: checkbox; appearance: auto;" />
+            <span>Mostrar senha digitada</span>
+          </label>
+          <div id="admin-auth-error" class="hidden" style="color: var(--system-red); font-size: 13px; font-weight: 600; margin-bottom: var(--space-3); text-align: center;"></div>
           <button type="submit" class="hig-btn hig-btn-primary w-full">
             🔒 Salvar Senha e Entrar no Painel
           </button>
@@ -818,23 +830,34 @@ const App = (() => {
 
   async function handleCreateInitialPassword(event) {
     event.preventDefault();
-    const p1 = document.getElementById('init-admin-pass').value;
-    const p2 = document.getElementById('init-admin-pass-confirm').value;
+    const errEl = document.getElementById('admin-auth-error');
+    const p1 = (document.getElementById('init-admin-pass')?.value || '').trim();
+    const p2 = (document.getElementById('init-admin-pass-confirm')?.value || '').trim();
 
     if (!p1 || p1.length < 4) {
+      if (errEl) { errEl.textContent = 'A senha deve ter pelo menos 4 caracteres.'; errEl.classList.remove('hidden'); }
       showToast('A senha deve ter pelo menos 4 caracteres.');
       return;
     }
     if (p1 !== p2) {
+      if (errEl) { errEl.textContent = 'As senhas digitadas não conferem.'; errEl.classList.remove('hidden'); }
       showToast('As senhas digitadas não conferem.');
       return;
     }
 
-    const hash = await window.CryptoEngine.sha256(p1);
-    localStorage.setItem(ADMIN_PIN_HASH_KEY, hash);
-    state.adminUnlocked = true;
-    showToast('Senha do Administrador criada com sucesso!');
-    renderAdminDashboard();
+    try {
+      const hash = await window.CryptoEngine.sha256(p1);
+      localStorage.setItem(ADMIN_PIN_HASH_KEY, hash);
+      state.settings.admin_pin_hash = hash;
+      await window.SupabaseService.updateSettings(state.settings);
+      state.adminUnlocked = true;
+      showToast('Senha do Administrador criada e salva com sucesso!');
+      renderAdminDashboard();
+    } catch (err) {
+      console.error('[AdminAuth] Erro ao salvar senha:', err);
+      if (errEl) { errEl.textContent = 'Erro ao salvar senha. Tente novamente.'; errEl.classList.remove('hidden'); }
+      showToast('Erro ao salvar senha. Tente novamente.');
+    }
   }
 
   function renderAdminLoginScreen() {
@@ -859,6 +882,11 @@ const App = (() => {
               autofocus
             />
           </div>
+          <label class="flex items-center justify-center gap-2 cursor-pointer" style="margin-bottom: var(--space-4); font-size: 13px; color: var(--label-secondary);">
+            <input type="checkbox" onchange="App.toggleAdminPasswordVisibility(['admin-pin-input'], this.checked)" style="width: 18px; height: 18px; -webkit-appearance: checkbox; appearance: auto;" />
+            <span>Mostrar senha</span>
+          </label>
+          <div id="admin-auth-error" class="hidden" style="color: var(--system-red); font-size: 13px; font-weight: 600; margin-bottom: var(--space-3);"></div>
           <button type="submit" class="hig-btn hig-btn-primary w-full">
             Entrar no Painel
           </button>
@@ -869,16 +897,43 @@ const App = (() => {
 
   async function verifyAdminPin(event) {
     event.preventDefault();
-    const input = document.getElementById('admin-pin-input').value;
-    const savedHash = localStorage.getItem(ADMIN_PIN_HASH_KEY);
-    const inputHash = await window.CryptoEngine.sha256(input);
+    const errEl = document.getElementById('admin-auth-error');
+    const rawInput = document.getElementById('admin-pin-input')?.value || '';
+    const trimmedInput = rawInput.trim();
 
-    if (inputHash === savedHash) {
-      state.adminUnlocked = true;
-      showToast('Bem-vindo ao Painel do Administrador!');
-      renderAdminDashboard();
-    } else {
-      showToast('Senha incorreta. Acesso permitido apenas ao administrador.');
+    try {
+      const cloudHash = state.settings?.admin_pin_hash || '';
+      const localHash = localStorage.getItem(ADMIN_PIN_HASH_KEY) || '';
+      const rawHash = await window.CryptoEngine.sha256(rawInput);
+      const trimmedHash = await window.CryptoEngine.sha256(trimmedInput);
+
+      const matchesCloud = cloudHash && (rawHash === cloudHash || trimmedHash === cloudHash);
+      const matchesLocal = localHash && (rawHash === localHash || trimmedHash === localHash);
+
+      if (matchesCloud || matchesLocal) {
+        state.adminUnlocked = true;
+        // Garante sincronização do hash entre nuvem e aparelho local
+        const activeHash = cloudHash || localHash;
+        localStorage.setItem(ADMIN_PIN_HASH_KEY, activeHash);
+        if (!cloudHash && activeHash) {
+          state.settings.admin_pin_hash = activeHash;
+          window.SupabaseService.updateSettings(state.settings).catch(() => {});
+        }
+        showToast('Bem-vindo ao Painel do Administrador!');
+        renderAdminDashboard();
+      } else {
+        if (errEl) {
+          errEl.textContent = '❌ Senha incorreta. Verifique se há letras maiúsculas ou espaços.';
+          errEl.classList.remove('hidden');
+        }
+        showToast('Senha incorreta. Tente novamente.');
+      }
+    } catch (err) {
+      console.error('[AdminAuth] Erro ao verificar senha:', err);
+      if (errEl) {
+        errEl.textContent = 'Erro ao verificar senha. Recarregue a página e tente novamente.';
+        errEl.classList.remove('hidden');
+      }
     }
   }
 
@@ -2319,6 +2374,7 @@ service cloud.firestore {
       instagram_url: state.settings.instagram_url,
       store_hours: state.settings.store_hours,
       store_city: state.settings.store_city,
+      admin_pin_hash: state.settings.admin_pin_hash || localStorage.getItem(ADMIN_PIN_HASH_KEY) || '',
       dpo_contact: state.settings.dpo_contact
     };
     try {
@@ -2357,15 +2413,21 @@ service cloud.firestore {
    */
   async function handleUpdateAdminPin(event) {
     event.preventDefault();
-    const pin = document.getElementById('new-admin-pin').value;
+    const pin = (document.getElementById('new-admin-pin')?.value || '').trim();
     if (!pin || pin.length < 4) {
       showToast('A senha deve ter pelo menos 4 caracteres.');
       return;
     }
-    const hash = await window.CryptoEngine.sha256(pin);
-    localStorage.setItem(ADMIN_PIN_HASH_KEY, hash);
-    document.getElementById('new-admin-pin').value = '';
-    showToast('Senha do Administrador atualizada com sucesso!');
+    try {
+      const hash = await window.CryptoEngine.sha256(pin);
+      localStorage.setItem(ADMIN_PIN_HASH_KEY, hash);
+      state.settings.admin_pin_hash = hash;
+      await window.SupabaseService.updateSettings(state.settings);
+      document.getElementById('new-admin-pin').value = '';
+      showToast('Senha do Administrador atualizada e sincronizada em todos os aparelhos!');
+    } catch (err) {
+      showToast('Erro ao atualizar senha.');
+    }
   }
 
   async function handleSaveFirebaseConfig(event) {
@@ -2636,6 +2698,7 @@ service cloud.firestore {
     openPreCheckinModal,
     handlePreCheckinSubmit,
     openAdminModal,
+    toggleAdminPasswordVisibility,
     handleCreateInitialPassword,
     verifyAdminPin,
     lockAdminSession,
