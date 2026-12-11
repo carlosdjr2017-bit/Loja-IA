@@ -1,130 +1,333 @@
 /**
  * ============================================================================
- * APPLE HIG + LIQUID GLASS (iOS/macOS 26 & 27) DESIGN SYSTEM
+ * DI GASPI INSPIRED FASHION STOREFRONT + APPLE HIG & LIQUID GLASS (iOS 26/27)
  * ============================================================================
- * Regras da skill `liquid-glass` + `Apple-Hig-Designer-main` aplicadas:
- * 1. Liquid Glass é exclusivo para a camada de CONTROLE E NAVEGAÇÃO (Navbar,
- *    Floating Bag Bar, Segmented Controls, Toolbars e Sheets).
- * 2. A camada de CONTEÚDO (Cards de produtos, textos e fotos) permanece limpa,
- *    sólida e de alto contraste para destacar as fotos (Deference & Clarity).
- * 3. Minimização dinâmica da barra de navegação ao rolar (`toolbarMinimizationBehavior`).
- * 4. Geometria Concêntrica (`inner_radius + padding = outer_radius`).
- * 5. Tinting seletivo apenas para ações primárias (Comprar / Confirmar no WhatsApp).
+ * Estrutura inspirada no varejo de moda & calçados Di Gaspi ("Moda dos pés à cabeça"):
+ * - Faixa promocional superior escura
+ * - Cabeçalho em 2 níveis (Logo + Busca Central + Sacola/WhatsApp/Admin | Menu de Departamentos)
+ * - Banner de campanha editorial em largura total (Full-Width Hero)
+ * - Faixa de benefícios & confiança (4 colunas)
+ * - Atalhos circulares de departamentos ("Navegue por Departamento")
+ * - Prateleira de produtos limpa com foco total nas fotos e grade rápida de numeração/tamanho
+ * - Rodapé institucional escuro em 3 colunas
+ * + Totalmente personalizável pelo Painel do Administrador (Tema, Cor Livre, Fonte, Vidro, Layout)
  */
 
 :root {
-  --brand-accent: #007AFF;
-  --brand-accent-rgb: 0, 122, 255;
-  --brand-accent-soft: rgba(0, 122, 255, 0.12);
+  --brand-accent: #D90429;
+  --brand-accent-rgb: 217, 4, 41;
+  --brand-accent-soft: rgba(217, 4, 41, 0.11);
 
-  /* Liquid Glass Tokens (iOS 26 / 27 Specular & Translucent Material) */
-  --liquid-glass-bg: rgba(255, 255, 255, 0.68);
-  --liquid-glass-bg-elevated: rgba(255, 255, 255, 0.82);
-  --liquid-glass-border: rgba(255, 255, 255, 0.65);
-  --liquid-glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.85),
-                           inset 0 -1px 0 0 rgba(255, 255, 255, 0.25);
-  --liquid-glass-shadow: 0 10px 32px -4px rgba(0, 0, 0, 0.08),
-                         0 2px 6px -1px rgba(0, 0, 0, 0.04);
-  --liquid-blur: blur(24px) saturate(190%);
+  /* Liquid Glass Tokens (Camada de Controle & Navegação) */
+  --liquid-glass-bg: rgba(255, 255, 255, 0.84);
+  --liquid-glass-bg-elevated: rgba(255, 255, 255, 0.92);
+  --liquid-glass-border: rgba(0, 0, 0, 0.08);
+  --liquid-glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+                           inset 0 -1px 0 0 rgba(0, 0, 0, 0.04);
+  --liquid-glass-shadow: 0 10px 30px -6px rgba(0, 0, 0, 0.10),
+                         0 2px 6px -1px rgba(0, 0, 0, 0.05);
+  --liquid-blur: blur(22px) saturate(185%);
+
+  /* Estrutura & Geometria Personalizáveis */
+  --card-outer-radius: 14px;
+  --card-inner-radius: 8px;
+  --card-padding: 6px;
+  --product-photo-aspect: 3 / 4;
+  --font-heading: var(--font-system);
+  --font-body: var(--font-system);
+  --bg-grouped-primary: #FFFFFF;
+  --bg-secondary: #F5F5F7;
+  --bg-tertiary: #FFFFFF;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --liquid-glass-bg: rgba(28, 28, 30, 0.68);
-    --liquid-glass-bg-elevated: rgba(44, 44, 46, 0.80);
-    --liquid-glass-border: rgba(255, 255, 255, 0.14);
-    --liquid-glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
-                             inset 0 -1px 0 0 rgba(255, 255, 255, 0.06);
-    --liquid-glass-shadow: 0 12px 36px -4px rgba(0, 0, 0, 0.45),
-                           0 4px 12px -2px rgba(0, 0, 0, 0.3);
+  :root:not([data-theme="light"]) {
+    --liquid-glass-bg: rgba(22, 22, 24, 0.78);
+    --liquid-glass-bg-elevated: rgba(34, 34, 36, 0.88);
+    --liquid-glass-border: rgba(255, 255, 255, 0.12);
+    --liquid-glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+                             inset 0 -1px 0 0 rgba(255, 255, 255, 0.05);
+    --liquid-glass-shadow: 0 12px 36px -4px rgba(0, 0, 0, 0.5),
+                           0 4px 12px -2px rgba(0, 0, 0, 0.35);
+    --bg-grouped-primary: #0D0D0F;
+    --bg-secondary: #1C1C1E;
+    --bg-tertiary: #1A1A1D;
   }
 }
 
-body {
-  background-color: var(--bg-grouped-primary);
-  background-image:
-    radial-gradient(circle at 12% 8%, rgba(var(--brand-accent-rgb), 0.07) 0%, transparent 38%),
-    radial-gradient(circle at 88% 18%, rgba(88, 86, 214, 0.06) 0%, transparent 42%);
-  background-attachment: fixed;
-  color: var(--label-primary);
-  overflow-x: hidden;
-  padding-bottom: 120px;
+/* ==========================================================================
+   TEMAS MANUAIS (CLARO / ESCURO)
+   ========================================================================== */
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --label-primary: #111111;
+  --label-secondary: #55555B;
+  --label-tertiary: #8E8E93;
+  --fill-primary: rgba(120, 120, 128, 0.18);
+  --fill-secondary: rgba(120, 120, 128, 0.14);
+  --fill-tertiary: rgba(120, 120, 128, 0.09);
+  --bg-primary: #FFFFFF;
+  --bg-secondary: #F5F5F7;
+  --bg-tertiary: #FFFFFF;
+  --bg-grouped-primary: #FFFFFF;
+  --bg-grouped-secondary: #FFFFFF;
+  --separator: rgba(0, 0, 0, 0.10);
+  --separator-opaque: #D8D8DC;
+  --liquid-glass-bg: rgba(255, 255, 255, 0.84);
+  --liquid-glass-bg-elevated: rgba(255, 255, 255, 0.94);
+  --liquid-glass-border: rgba(0, 0, 0, 0.08);
+  --liquid-glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+                           inset 0 -1px 0 0 rgba(0, 0, 0, 0.04);
 }
 
-/* Garantir ocultação imediata de modais e barras com .hidden */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --label-primary: #FFFFFF;
+  --label-secondary: rgba(235, 235, 245, 0.70);
+  --label-tertiary: rgba(235, 235, 245, 0.42);
+  --fill-primary: rgba(120, 120, 128, 0.36);
+  --fill-secondary: rgba(120, 120, 128, 0.30);
+  --fill-tertiary: rgba(120, 120, 128, 0.22);
+  --bg-primary: #0B0B0D;
+  --bg-secondary: #1C1C1F;
+  --bg-tertiary: #18181B;
+  --bg-grouped-primary: #0B0B0D;
+  --bg-grouped-secondary: #18181B;
+  --separator: rgba(255, 255, 255, 0.12);
+  --separator-opaque: #323236;
+  --liquid-glass-bg: rgba(20, 20, 22, 0.78);
+  --liquid-glass-bg-elevated: rgba(32, 32, 36, 0.90);
+  --liquid-glass-border: rgba(255, 255, 255, 0.12);
+  --liquid-glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+                           inset 0 -1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+/* ==========================================================================
+   TONS DE FUNDO PERSONALIZÁVEIS (BG TINTS)
+   ========================================================================== */
+
+:root[data-bg-tint="default"]:not([data-theme="dark"]) {
+  --bg-grouped-primary: #F6F6F8;
+  --bg-secondary: #EFEFF2;
+}
+:root[data-bg-tint="warm"]:not([data-theme="dark"]) {
+  --bg-grouped-primary: #F8F4EE;
+  --bg-secondary: #EFE9DF;
+}
+:root[data-bg-tint="cool"]:not([data-theme="dark"]) {
+  --bg-grouped-primary: #EFF5FB;
+  --bg-secondary: #E4EDF7;
+}
+:root[data-bg-tint="rose"]:not([data-theme="dark"]) {
+  --bg-grouped-primary: #FBF2F5;
+  --bg-secondary: #F4E5EB;
+}
+:root[data-bg-tint="minimal"]:not([data-theme="dark"]) {
+  --bg-grouped-primary: #FFFFFF;
+  --bg-secondary: #F5F5F7;
+}
+:root[data-theme="dark"][data-bg-tint="warm"] {
+  --bg-grouped-primary: #141210;
+  --bg-tertiary: #201D19;
+}
+:root[data-theme="dark"][data-bg-tint="cool"] {
+  --bg-grouped-primary: #0B1018;
+  --bg-tertiary: #151E2B;
+}
+:root[data-theme="dark"][data-bg-tint="rose"] {
+  --bg-grouped-primary: #160F13;
+  --bg-tertiary: #23181E;
+}
+:root[data-theme="dark"][data-bg-tint="minimal"] {
+  --bg-grouped-primary: #09090B;
+  --bg-tertiary: #141417;
+}
+
+/* ==========================================================================
+   TIPOGRAFIA & INTENSIDADE LIQUID GLASS & CANTOS CONCÊNTRICOS
+   ========================================================================== */
+
+:root[data-font="editorial"] {
+  --font-heading: 'Georgia', 'Iowan Old Style', 'Palatino Linotype', serif;
+  --font-body: var(--font-system);
+}
+
+:root[data-font="rounded"] {
+  --font-heading: 'SF Pro Rounded', ui-rounded, 'Quicksand', var(--font-system);
+  --font-body: 'SF Pro Rounded', ui-rounded, 'Quicksand', var(--font-system);
+}
+
+:root[data-glass="low"] {
+  --liquid-blur: blur(8px) saturate(120%);
+  --liquid-glass-bg: rgba(255, 255, 255, 0.96);
+  --liquid-glass-bg-elevated: rgba(255, 255, 255, 0.98);
+}
+:root[data-glass="high"] {
+  --liquid-blur: blur(34px) saturate(220%);
+  --liquid-glass-bg: rgba(255, 255, 255, 0.56);
+  --liquid-glass-bg-elevated: rgba(255, 255, 255, 0.70);
+}
+:root[data-theme="dark"][data-glass="low"] {
+  --liquid-glass-bg: rgba(22, 22, 24, 0.96);
+  --liquid-glass-bg-elevated: rgba(30, 30, 34, 0.98);
+}
+:root[data-theme="dark"][data-glass="high"] {
+  --liquid-glass-bg: rgba(20, 20, 22, 0.52);
+  --liquid-glass-bg-elevated: rgba(32, 32, 36, 0.66);
+}
+
+:root[data-radius="rounded"] {
+  --card-outer-radius: 22px;
+  --card-inner-radius: 14px;
+  --card-padding: 8px;
+}
+
+:root[data-radius="soft"] {
+  --card-outer-radius: 14px;
+  --card-inner-radius: 8px;
+  --card-padding: 6px;
+}
+
+:root[data-radius="sharp"] {
+  --card-outer-radius: 4px;
+  --card-inner-radius: 2px;
+  --card-padding: 4px;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-body);
+  background-color: var(--bg-grouped-primary);
+  color: var(--label-primary);
+  overflow-x: hidden;
+  padding-bottom: 0;
+  transition: background-color var(--duration-normal) var(--ease-out),
+              color var(--duration-normal) var(--ease-out);
+}
+
+h1, h2, h3, h4, .brand-name, .hero-title, .dg-section-title, .sheet-title {
+  font-family: var(--font-heading);
+}
+
 .hig-modal-backdrop.hidden,
 .floating-bag-bar.hidden,
 .lgpd-banner.hidden,
+.announcement-bar.hidden,
 .hidden {
   display: none !important;
 }
 
 /* ==========================================================================
-   LIQUID GLASS NAVIGATION BAR (COM MINIMIZAÇÃO NO SCROLL - iOS 27)
+   1. FAIXA PROMOCIONAL SUPERIOR (DI GASPI TOP BAR)
    ========================================================================== */
 
-.hig-navbar {
+.announcement-bar {
+  width: 100%;
+  padding: 9px var(--space-4);
+  text-align: center;
+  font-size: 12px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.05em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.announcement-bar.announcement-dark {
+  background: #111111;
+  color: #FFFFFF;
+}
+
+.announcement-bar.announcement-accent {
+  background: var(--brand-accent);
+  color: #FFFFFF;
+}
+
+.announcement-bar.announcement-green {
+  background: #1FA855;
+  color: #FFFFFF;
+}
+
+/* ==========================================================================
+   2. CABEÇALHO E-COMMERCE EM 2 NÍVEIS (DI GASPI + LIQUID GLASS)
+   ========================================================================== */
+
+.dg-header {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
   background: var(--liquid-glass-bg);
   backdrop-filter: var(--liquid-blur);
   -webkit-backdrop-filter: var(--liquid-blur);
-  border-bottom: 1px solid var(--liquid-glass-border);
-  box-shadow: var(--liquid-glass-specular), var(--shadow-xs);
-  padding: 14px var(--space-4);
-  transition: padding var(--duration-normal) var(--ease-spring),
-              background-color var(--duration-normal) var(--ease-out),
-              box-shadow var(--duration-normal) var(--ease-out);
+  border-bottom: 1px solid var(--separator);
+  box-shadow: var(--liquid-glass-specular), 0 4px 18px rgba(0, 0, 0, 0.04);
+  transition: box-shadow var(--duration-normal) var(--ease-out);
 }
 
-/* toolbarMinimizationBehavior on scroll */
-.hig-navbar.is-minimized {
-  padding: 8px var(--space-4);
+.dg-header.is-minimized {
   background: var(--liquid-glass-bg-elevated);
   box-shadow: var(--liquid-glass-specular), var(--liquid-glass-shadow);
 }
 
-.hig-navbar-inner {
-  max-width: var(--container-xl);
+.dg-header-main {
+  max-width: var(--container-2xl);
   margin: 0 auto;
-  display: flex;
+  padding: 12px var(--space-4);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "brand actions"
+    "search search";
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  gap: 12px;
+  transition: padding var(--duration-normal) var(--ease-spring);
+}
+
+.dg-header.is-minimized .dg-header-main {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+@media (min-width: 820px) {
+  .dg-header-main {
+    grid-template-columns: auto minmax(260px, 520px) auto;
+    grid-template-areas: "brand search actions";
+    justify-content: space-between;
+    gap: var(--space-6);
+    padding: 14px var(--space-6);
+  }
 }
 
 .brand-identity {
+  grid-area: brand;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 10px;
   text-decoration: none;
   color: inherit;
 }
 
 .brand-logo-badge {
-  width: 44px;
-  height: 44px;
-  border-radius: 13px; /* Concentric design */
-  background: linear-gradient(135deg, var(--brand-accent), var(--system-indigo));
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--brand-accent);
   color: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
-  font-weight: var(--font-weight-bold);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), var(--shadow-sm);
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
   flex-shrink: 0;
   overflow: hidden;
-  transition: width var(--duration-normal) var(--ease-spring),
-              height var(--duration-normal) var(--ease-spring);
-}
-
-.hig-navbar.is-minimized .brand-logo-badge {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  font-size: 17px;
+  box-shadow: 0 3px 10px rgba(var(--brand-accent-rgb), 0.28);
+  transition: transform var(--duration-fast) var(--ease-spring);
 }
 
 .brand-logo-badge img {
@@ -139,321 +342,598 @@ body {
 }
 
 .brand-name {
-  font-size: var(--text-headline);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--tracking-tight);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
   color: var(--label-primary);
-  line-height: 1.2;
+  line-height: 1.1;
 }
 
 .brand-subtitle {
-  font-size: var(--text-caption1);
+  font-size: 11px;
+  font-weight: 500;
   color: var(--label-secondary);
-  transition: opacity var(--duration-fast) var(--ease-out);
+  margin-top: 2px;
 }
 
-.hig-navbar.is-minimized .brand-subtitle {
+.dg-header.is-minimized .brand-subtitle {
   display: none;
 }
 
-.navbar-actions {
+/* Barra de Busca Central (Assinatura Di Gaspi / VTEX) */
+.dg-search-box {
+  grid-area: search;
+  position: relative;
+  width: 100%;
+}
+
+.dg-search-box input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 48px 10px 18px;
+  background: var(--bg-secondary);
+  border: 1.5px solid var(--separator);
+  border-radius: var(--radius-full);
+  font-size: 14px;
+  color: var(--label-primary);
+  outline: none;
+  transition: border-color var(--duration-fast) var(--ease-out),
+              background-color var(--duration-fast) var(--ease-out),
+              box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.dg-search-box input:focus {
+  background: var(--bg-tertiary);
+  border-color: var(--brand-accent);
+  box-shadow: 0 0 0 3px var(--brand-accent-soft);
+}
+
+.dg-search-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--brand-accent);
+  color: #FFFFFF;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: center;
+  font-size: 14px;
+  pointer-events: none;
 }
 
-/* ==========================================================================
-   LIQUID GLASS BUTTONS & CONTROLS
-   ========================================================================== */
+/* Ações Utilitárias do Cabeçalho */
+.navbar-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
 
-.hig-btn {
+.dg-icon-action {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: var(--touch-target-min);
-  padding: 10px 20px;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 12px;
   border-radius: var(--radius-full);
-  font-size: var(--text-subhead);
-  font-weight: var(--font-weight-semibold);
-  border: none;
-  cursor: pointer;
-  transition: transform var(--duration-instant) var(--ease-spring),
-              opacity var(--duration-fast) var(--ease-out),
-              box-shadow var(--duration-fast) var(--ease-out),
-              background-color var(--duration-fast) var(--ease-out);
+  border: 1px solid var(--separator);
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+  font-size: 13px;
+  font-weight: 600;
   text-decoration: none;
-  user-select: none;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
 }
 
-.hig-btn:active {
+.dg-icon-action:hover {
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
+}
+
+.dg-icon-action:active {
   transform: scale(0.96);
 }
 
-.hig-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.dg-action-whatsapp {
+  background: rgba(37, 211, 102, 0.12);
+  border-color: rgba(37, 211, 102, 0.3);
+  color: #169C47;
 }
 
-/* Primary Tinted Liquid Glass Button */
-.hig-btn-primary {
+.dg-action-label {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .dg-action-label {
+    display: inline;
+  }
+}
+
+.dg-bag-badge {
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
   background: var(--brand-accent);
   color: #FFFFFF;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35),
-              0 4px 14px rgba(var(--brand-accent-rgb), 0.28);
-}
-
-.hig-btn-primary:hover {
-  opacity: 0.94;
-}
-
-/* Secondary Translucent Glass Button */
-.hig-btn-secondary {
-  background: var(--brand-accent-soft);
-  color: var(--brand-accent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-
-/* WhatsApp Prominent Action Button */
-.hig-btn-whatsapp {
-  background: linear-gradient(180deg, #2CE070 0%, #20BD5A 100%);
-  color: #FFFFFF;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4),
-              0 6px 20px rgba(37, 211, 102, 0.32);
-}
-
-.hig-btn-destructive {
-  background: rgba(255, 59, 48, 0.12);
-  color: var(--system-red);
-}
-
-/* Pure Liquid Glass Control Button */
-.hig-btn-glass {
-  background: var(--liquid-glass-bg);
-  backdrop-filter: var(--liquid-blur);
-  -webkit-backdrop-filter: var(--liquid-blur);
-  border: 1px solid var(--liquid-glass-border);
-  box-shadow: var(--liquid-glass-specular), var(--shadow-xs);
-  color: var(--label-primary);
-}
-
-.hig-btn-ghost {
-  background: var(--fill-tertiary);
-  color: var(--label-primary);
-}
-
-.hig-btn-sm {
-  min-height: 36px;
-  padding: 6px 14px;
-  font-size: var(--text-footnote);
-}
-
-/* ==========================================================================
-   LIQUID GLASS SEGMENTED CONTROL (CATEGORIAS & ABAS)
-   ========================================================================== */
-
-.segmented-control {
+  font-size: 11px;
+  font-weight: 800;
   display: inline-flex;
-  background: var(--liquid-glass-bg);
-  backdrop-filter: var(--liquid-blur);
-  -webkit-backdrop-filter: var(--liquid-blur);
-  border: 1px solid var(--liquid-glass-border);
-  box-shadow: var(--liquid-glass-specular), var(--shadow-xs);
-  padding: 4px;
-  border-radius: var(--radius-full);
-  gap: 4px;
-  max-width: 100%;
-  overflow-x: auto;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(var(--brand-accent-rgb), 0.45);
 }
 
-.segment-btn {
-  min-height: 38px;
-  padding: 6px 18px;
-  border: none;
-  background: transparent;
-  color: var(--label-secondary);
-  font-size: var(--text-footnote);
-  font-weight: var(--font-weight-semibold);
-  border-radius: var(--radius-full);
-  cursor: pointer;
-  transition: all var(--duration-normal) var(--ease-spring);
-  white-space: nowrap;
-}
-
-.segment-btn.active {
+/* Nível 2: Barra Horizontal de Departamentos (Estilo Di Gaspi) */
+.dg-dept-nav {
+  border-top: 1px solid var(--separator);
   background: var(--bg-tertiary);
-  color: var(--label-primary);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08),
-              inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
-/* ==========================================================================
-   HERO VITRINE & STORE INFO CHIPS
-   ========================================================================== */
-
-.main-container {
-  max-width: var(--container-xl);
+.dg-dept-list {
+  max-width: var(--container-2xl);
   margin: 0 auto;
-  padding: var(--space-5) var(--space-4);
+  padding: 0 var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.hero-banner {
-  position: relative;
-  background: var(--bg-tertiary);
-  /* Concentric outer radius = 24px */
-  border-radius: var(--radius-3xl);
-  padding: var(--space-6);
-  margin-bottom: var(--space-5);
-  border: 1px solid var(--separator);
-  box-shadow: var(--shadow-sm);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  overflow: hidden;
+.dg-dept-list::-webkit-scrollbar {
+  display: none;
 }
 
 @media (min-width: 768px) {
-  .hero-banner {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    padding: var(--space-8);
+  .dg-dept-list {
+    justify-content: center;
+    gap: 18px;
+    padding: 0 var(--space-6);
   }
+}
+
+.dg-dept-link {
+  position: relative;
+  padding: 12px 14px;
+  background: transparent;
+  border: none;
+  color: var(--label-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.dg-dept-link::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--brand-accent);
+  transform: scaleX(0);
+  transition: transform var(--duration-normal) var(--ease-spring);
+}
+
+.dg-dept-link:hover,
+.dg-dept-link.active {
+  color: var(--brand-accent);
+}
+
+.dg-dept-link.active::after {
+  transform: scaleX(1);
+}
+
+/* ==========================================================================
+   3. BANNER DE CAMPANHA EDITORIAL (FULL-WIDTH DI GASPI HERO)
+   ========================================================================== */
+
+.dg-hero-banner {
+  position: relative;
+  width: 100%;
+  background:
+    radial-gradient(circle at 82% 28%, rgba(var(--brand-accent-rgb), 0.45) 0%, transparent 48%),
+    linear-gradient(125deg, #111114 0%, #1F1216 58%, #2B0810 100%);
+  background-size: cover;
+  background-position: center;
+  color: #FFFFFF;
+  overflow: hidden;
+  padding: 46px var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .dg-hero-banner {
+    padding: 68px var(--space-6);
+  }
+}
+
+.dg-hero-banner.has-cover-image::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    rgba(10, 10, 14, 0.78) 0%,
+    rgba(10, 10, 14, 0.50) 55%,
+    rgba(10, 10, 14, 0.68) 100%
+  );
+  z-index: 1;
+}
+
+.dg-hero-inner {
+  position: relative;
+  z-index: 2;
+  max-width: var(--container-2xl);
+  margin: 0 auto;
+}
+
+.hero-content-wrap {
+  max-width: 680px;
+}
+
+.dg-hero-banner.align-center .hero-content-wrap {
+  margin: 0 auto;
+  text-align: center;
+}
+
+.dg-hero-banner.align-center .dg-hero-cta-row,
+.dg-hero-banner.align-center .store-info-pills {
+  justify-content: center;
 }
 
 .hero-badge-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  padding: 6px 14px;
   border-radius: var(--radius-full);
-  background: var(--brand-accent-soft);
-  color: var(--brand-accent);
-  font-size: var(--text-caption1);
-  font-weight: var(--font-weight-semibold);
-  margin-bottom: var(--space-3);
+  background: var(--brand-accent);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: var(--space-4);
+  box-shadow: 0 4px 14px rgba(var(--brand-accent-rgb), 0.38);
 }
 
 .hero-title {
-  font-size: clamp(26px, 4vw, 36px);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--tracking-tight);
-  color: var(--label-primary);
-  line-height: 1.15;
-  margin-bottom: var(--space-2);
+  font-size: clamp(28px, 4.8vw, 48px);
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  color: #FFFFFF;
+  line-height: 1.08;
+  margin-bottom: var(--space-3);
 }
 
 .hero-description {
-  font-size: var(--text-subhead);
-  color: var(--label-secondary);
-  max-width: 560px;
-  line-height: 1.5;
+  font-size: clamp(15px, 1.8vw, 17px);
+  color: rgba(255, 255, 255, 0.86);
+  line-height: 1.55;
+  margin-bottom: var(--space-5);
+}
+
+.dg-hero-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dg-cta-hero {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 13px !important;
+  padding: 12px 26px !important;
 }
 
 .store-info-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
+  gap: 8px;
 }
 
 .info-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 7px 13px;
   border-radius: var(--radius-full);
-  background: var(--bg-secondary);
-  color: var(--label-secondary);
-  font-size: var(--text-caption1);
-  font-weight: var(--font-weight-medium);
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 600;
   text-decoration: none;
 }
 
 /* ==========================================================================
-   FILTER BAR (LIQUID GLASS SEARCH & SEGMENTED CLUSTER)
+   4. FAIXA DE BENEFÍCIOS & CONFIANÇA (DI GASPI RETAIL STRIP)
    ========================================================================== */
 
-.toolbar-filters {
+.dg-benefits-wrapper {
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--separator);
+}
+
+.dg-benefits-grid {
+  max-width: var(--container-2xl);
+  margin: 0 auto;
+  padding: 16px var(--space-4);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.dg-benefit-item {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-6);
-}
-
-.search-box {
-  position: relative;
-  flex: 1;
-  min-width: 220px;
-  max-width: 340px;
-}
-
-.search-box input {
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 16px 8px 40px;
-  background: var(--liquid-glass-bg);
-  backdrop-filter: var(--liquid-blur);
-  -webkit-backdrop-filter: var(--liquid-blur);
-  border: 1px solid var(--liquid-glass-border);
-  box-shadow: var(--liquid-glass-specular), var(--shadow-xs);
-  border-radius: var(--radius-full);
-  font-size: var(--text-subhead);
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--separator);
   color: var(--label-primary);
-  outline: none;
+}
+
+.dg-benefit-clickable {
+  cursor: pointer;
   transition: border-color var(--duration-fast) var(--ease-out),
-              box-shadow var(--duration-fast) var(--ease-out);
+              transform var(--duration-instant) var(--ease-out);
 }
 
-.search-box input:focus {
+.dg-benefit-clickable:hover {
   border-color: var(--brand-accent);
-  box-shadow: var(--shadow-focus);
 }
 
-.search-box .search-icon {
-  position: absolute;
-  left: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--label-tertiary);
-  pointer-events: none;
+.dg-benefit-clickable:active {
+  transform: scale(0.98);
+}
+
+.dg-benefit-icon {
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.dg-benefit-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--label-primary);
+  line-height: 1.25;
+}
+
+.dg-benefit-sub {
+  font-size: 12px;
+  color: var(--label-secondary);
 }
 
 /* ==========================================================================
-   CONCENTRIC PRODUCT CARDS (CONTEÚDO SÓLIDO DE ALTO CONTRASTE - HIG DEFERENCE)
-   Rule: outer_radius (24px) = inner_radius (16px) + padding (8px)
+   5. ATALHOS CIRCULARES DE DEPARTAMENTO + TÍTULOS DE SEÇÃO (DI GASPI)
+   ========================================================================== */
+
+.main-container {
+  max-width: var(--container-2xl);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4) var(--space-10);
+}
+
+@media (min-width: 768px) {
+  .main-container {
+    padding: var(--space-8) var(--space-6) var(--space-12);
+  }
+}
+
+.dg-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.dg-section-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dg-accent-bar {
+  width: 5px;
+  height: 24px;
+  border-radius: 3px;
+  background: var(--brand-accent);
+  flex-shrink: 0;
+}
+
+.dg-section-title {
+  font-size: clamp(18px, 2.5vw, 23px);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--label-primary);
+}
+
+.dg-shelf-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label-secondary);
+}
+
+.dg-circles-section {
+  margin-bottom: var(--space-8);
+}
+
+.dg-circles-grid {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  overflow-x: auto;
+  padding: 4px 2px 10px;
+  scrollbar-width: none;
+}
+
+.dg-circles-grid::-webkit-scrollbar {
+  display: none;
+}
+
+.dg-circle-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  width: 96px;
+  color: var(--label-primary);
+  transition: transform var(--duration-fast) var(--ease-spring);
+}
+
+.dg-circle-card:hover {
+  transform: translateY(-3px);
+}
+
+.dg-circle-ring {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  background: var(--bg-secondary);
+  border: 2px solid var(--separator);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  box-shadow: var(--shadow-xs);
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.dg-circle-card.active .dg-circle-ring {
+  border-color: var(--brand-accent);
+  background: var(--brand-accent-soft);
+  box-shadow: 0 0 0 4px rgba(var(--brand-accent-rgb), 0.15);
+}
+
+.dg-circle-label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  text-align: center;
+  color: var(--label-primary);
+}
+
+.dg-circle-card.active .dg-circle-label {
+  color: var(--brand-accent);
+}
+
+/* ==========================================================================
+   6. PRATELEIRA DE PRODUTOS (CARDS DE VAREJO ESTILO DI GASPI)
    ========================================================================== */
 
 .products-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
-  gap: var(--space-5);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (min-width: 768px) {
+  .products-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .products-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 22px;
+  }
+}
+
+/* Modos de Colunas Personalizáveis pelo Administrador */
+.products-grid.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 768px) {
+  .products-grid.cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .products-grid.cols-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.products-grid.cols-list {
+  grid-template-columns: 1fr;
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.products-grid.cols-list .product-card {
+  flex-direction: column;
+}
+
+@media (min-width: 600px) {
+  .products-grid.cols-list .product-card {
+    flex-direction: row;
+    align-items: stretch;
+    gap: var(--space-4);
+  }
+  .products-grid.cols-list .product-media {
+    width: 230px;
+    flex-shrink: 0;
+  }
+  .products-grid.cols-list .product-body {
+    padding: var(--space-3);
+  }
 }
 
 .product-card {
   background: var(--bg-tertiary);
-  border-radius: 24px; /* Outer concentric radius */
-  padding: 8px;        /* Concentric padding */
+  border-radius: var(--card-outer-radius);
+  padding: var(--card-padding);
   border: 1px solid var(--separator);
   display: flex;
   flex-direction: column;
-  box-shadow: var(--shadow-sm);
   transition: transform var(--duration-normal) var(--ease-out),
-              box-shadow var(--duration-normal) var(--ease-out);
+              box-shadow var(--duration-normal) var(--ease-out),
+              border-color var(--duration-fast) var(--ease-out);
 }
 
 .product-card:hover {
   transform: translateY(-4px);
-  box-shadow: var(--shadow-xl);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.09);
+  border-color: rgba(var(--brand-accent-rgb), 0.35);
 }
 
 .product-media {
   position: relative;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: var(--product-photo-aspect);
   background: var(--bg-secondary);
-  border-radius: 16px; /* Inner concentric radius (24 - 8 = 16) */
+  border-radius: var(--card-inner-radius);
   overflow: hidden;
 }
 
@@ -465,36 +945,35 @@ body {
 }
 
 .product-card:hover .product-media img {
-  transform: scale(1.04);
+  transform: scale(1.05);
 }
 
-/* Liquid Glass Overlay Badge on Media */
 .product-category-pill {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  padding: 5px 12px;
-  border-radius: var(--radius-full);
-  background: rgba(20, 20, 22, 0.62);
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  top: 8px;
+  left: 8px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(17, 17, 17, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: #FFFFFF;
-  font-size: var(--text-caption2);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.03em;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .gallery-dots {
   position: absolute;
-  bottom: 10px;
+  bottom: 8px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 6px;
-  background: rgba(20, 20, 22, 0.55);
-  backdrop-filter: blur(12px);
-  padding: 5px 10px;
+  gap: 5px;
+  background: rgba(17, 17, 17, 0.55);
+  backdrop-filter: blur(10px);
+  padding: 4px 8px;
   border-radius: var(--radius-full);
 }
 
@@ -513,36 +992,51 @@ body {
 }
 
 .product-body {
-  padding: var(--space-3) var(--space-2) var(--space-2);
+  padding: 12px 6px 6px;
   display: flex;
   flex-direction: column;
   flex: 1;
 }
 
 .product-title {
-  font-size: var(--text-headline);
-  font-weight: var(--font-weight-semibold);
+  font-size: 15px;
+  font-weight: 700;
   color: var(--label-primary);
   margin-bottom: 4px;
+  line-height: 1.3;
 }
 
 .product-desc {
-  font-size: var(--text-footnote);
+  font-size: 12px;
   color: var(--label-secondary);
-  margin-bottom: var(--space-3);
-  line-height: 1.45;
+  margin-bottom: 10px;
+  line-height: 1.4;
+}
+
+.product-price-block {
+  margin-bottom: 10px;
 }
 
 .product-price-tag {
-  font-size: var(--text-title3);
-  font-weight: var(--font-weight-bold);
+  font-size: 20px;
+  font-weight: 900;
   color: var(--label-primary);
-  margin-bottom: var(--space-3);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.product-price-note {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--brand-accent);
+  margin-top: 2px;
 }
 
 .sizes-label {
-  font-size: var(--text-caption1);
-  font-weight: var(--font-weight-semibold);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
   color: var(--label-secondary);
   margin-bottom: 6px;
   display: block;
@@ -551,71 +1045,275 @@ body {
 .sizes-selector {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: var(--space-4);
+  gap: 5px;
+  margin-bottom: 12px;
 }
 
 .size-chip {
-  min-width: 42px;
-  min-height: 38px;
-  padding: 4px 11px;
-  border-radius: 10px;
-  border: 1px solid var(--separator);
-  background: var(--bg-secondary);
+  min-width: 36px;
+  min-height: 32px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--separator-opaque);
+  background: var(--bg-tertiary);
   color: var(--label-primary);
-  font-size: var(--text-footnote);
-  font-weight: var(--font-weight-semibold);
+  font-size: 12px;
+  font-weight: 700;
   cursor: pointer;
-  transition: all var(--duration-instant) var(--ease-spring);
+  transition: all var(--duration-instant) var(--ease-out);
 }
 
-.size-chip:active {
-  transform: scale(0.94);
+.size-chip:hover {
+  border-color: var(--brand-accent);
 }
 
 .size-chip.selected {
   background: var(--brand-accent);
   color: #FFFFFF;
   border-color: var(--brand-accent);
-  box-shadow: 0 2px 8px rgba(var(--brand-accent-rgb), 0.3);
 }
 
 .product-actions {
   margin-top: auto;
   display: flex;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: 6px;
+}
+
+@media (min-width: 520px) {
+  .product-actions {
+    flex-direction: row;
+  }
 }
 
 /* ==========================================================================
-   EMPTY STATE (VITRINE DO COMPRADOR SEM PRODUTOS)
+   BOTÕES (HIG + DI GASPI RETAIL CTAs)
+   ========================================================================== */
+
+.hig-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--touch-target-min);
+  padding: 10px 18px;
+  border-radius: var(--radius-full);
+  font-size: 14px;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+  transition: transform var(--duration-instant) var(--ease-spring),
+              opacity var(--duration-fast) var(--ease-out),
+              box-shadow var(--duration-fast) var(--ease-out);
+  text-decoration: none;
+  user-select: none;
+}
+
+.hig-btn:active {
+  transform: scale(0.97);
+}
+
+.hig-btn-primary {
+  background: var(--brand-accent);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(var(--brand-accent-rgb), 0.28);
+}
+
+.hig-btn-primary:hover {
+  opacity: 0.92;
+}
+
+.hig-btn-secondary {
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
+}
+
+.hig-btn-whatsapp {
+  background: linear-gradient(180deg, #25D366 0%, #1DA851 100%);
+  color: #FFFFFF;
+  box-shadow: 0 6px 18px rgba(37, 211, 102, 0.30);
+}
+
+.hig-btn-destructive {
+  background: rgba(255, 59, 48, 0.12);
+  color: var(--system-red);
+}
+
+.hig-btn-glass {
+  background: var(--liquid-glass-bg);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+  border: 1px solid var(--liquid-glass-border);
+  color: var(--label-primary);
+}
+
+.hig-btn-ghost {
+  background: var(--fill-tertiary);
+  color: var(--label-primary);
+}
+
+.hig-btn-sm {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+/* Segmented Control (Usado nas abas do Painel Admin) */
+.segmented-control {
+  display: inline-flex;
+  background: var(--bg-secondary);
+  border: 1px solid var(--separator);
+  padding: 4px;
+  border-radius: var(--radius-full);
+  gap: 4px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.segment-btn {
+  min-height: 36px;
+  padding: 6px 16px;
+  border: none;
+  background: transparent;
+  color: var(--label-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
+  white-space: nowrap;
+}
+
+.segment-btn.active {
+  background: var(--brand-accent);
+  color: #FFFFFF;
+}
+
+/* ==========================================================================
+   EMPTY STATE (VITRINE PRONTA PARA RECEBER PRODUTOS)
    ========================================================================== */
 
 .empty-showcase {
-  background: var(--bg-tertiary);
-  border: 1px solid var(--separator);
-  border-radius: var(--radius-3xl);
+  background: var(--bg-secondary);
+  border: 1px dashed var(--separator-opaque);
+  border-radius: var(--card-outer-radius);
   padding: var(--space-12) var(--space-6);
   text-align: center;
-  max-width: 540px;
-  margin: var(--space-6) auto;
-  box-shadow: var(--shadow-sm);
+  max-width: 560px;
+  margin: var(--space-4) auto;
 }
 
 .empty-icon-circle {
-  width: 76px;
-  height: 76px;
+  width: 74px;
+  height: 74px;
   border-radius: 50%;
   background: var(--brand-accent-soft);
   color: var(--brand-accent);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 34px;
+  font-size: 32px;
   margin: 0 auto var(--space-4);
 }
 
 /* ==========================================================================
-   LIQUID GLASS MORPHING FLOATING BAG BAR (BARRA DA SACOLA DO COMPRADOR)
+   7. RODAPÉ ESCURO INSTITUCIONAL (ASSINATURA DI GASPI)
+   ========================================================================== */
+
+.dg-footer {
+  background: #111113;
+  color: rgba(255, 255, 255, 0.80);
+  margin-top: var(--space-8);
+  padding-bottom: 92px; /* espaço para barra flutuante se houver itens na sacola */
+}
+
+.dg-footer-inner {
+  max-width: var(--container-2xl);
+  margin: 0 auto;
+  padding: 44px var(--space-4) 32px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 32px;
+}
+
+@media (min-width: 768px) {
+  .dg-footer-inner {
+    padding: 52px var(--space-6) 36px;
+  }
+}
+
+.dg-footer-brand {
+  font-size: 20px;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  margin-bottom: 8px;
+}
+
+.dg-footer-text {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.68);
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+.dg-footer-meta {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.56);
+  line-height: 1.6;
+}
+
+.dg-footer-heading {
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #FFFFFF;
+  margin-bottom: 14px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--brand-accent);
+  display: inline-block;
+}
+
+.dg-footer-links-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.dg-footer-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.dg-footer-link:hover {
+  color: #FFFFFF;
+  text-decoration: underline;
+}
+
+.dg-footer-bottom {
+  max-width: var(--container-2xl);
+  margin: 0 auto;
+  padding: 18px var(--space-4);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* ==========================================================================
+   LIQUID GLASS FLOATING BAG BAR & MODALS
    ========================================================================== */
 
 .floating-bag-bar {
@@ -640,14 +1338,10 @@ body {
   animation: slideUp var(--duration-normal) var(--ease-spring);
 }
 
-/* ==========================================================================
-   MODALS & LIQUID GLASS SHEETS (PRÉ-CHECK-IN, ADMIN & LGPD)
-   ========================================================================== */
-
 .hig-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.42);
+  background: rgba(0, 0, 0, 0.50);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   display: flex;
@@ -669,24 +1363,24 @@ body {
   width: 100%;
   max-width: 540px;
   max-height: 92dvh;
-  border-radius: 28px 28px 0 0;
+  border-radius: 26px 26px 0 0;
   padding: var(--space-5);
   overflow-y: auto;
-  border: 1px solid var(--liquid-glass-border);
+  border: 1px solid var(--separator);
   box-shadow: var(--shadow-2xl);
   animation: slideUp var(--duration-normal) var(--ease-out);
 }
 
 @media (min-width: 640px) {
   .hig-sheet {
-    border-radius: 28px;
+    border-radius: 24px;
     padding: var(--space-6);
     animation: scaleIn var(--duration-normal) var(--ease-spring);
   }
 }
 
 .hig-sheet-lg {
-  max-width: 920px;
+  max-width: 940px;
 }
 
 .sheet-grabber {
@@ -712,7 +1406,7 @@ body {
 }
 
 /* ==========================================================================
-   FORMS & INTUITIVE CONTROLS
+   FORMS & ADMIN PANEL CONTROLS
    ========================================================================== */
 
 .form-group {
@@ -736,7 +1430,7 @@ body {
   background: var(--bg-secondary);
   border: 1px solid var(--separator);
   border-radius: 12px;
-  font-size: var(--text-body);
+  font-size: 15px;
   color: var(--label-primary);
   outline: none;
   transition: border-color var(--duration-fast) var(--ease-out),
@@ -744,7 +1438,7 @@ body {
 }
 
 .form-textarea {
-  min-height: 84px;
+  min-height: 82px;
   resize: vertical;
 }
 
@@ -752,7 +1446,7 @@ body {
 .form-select:focus,
 .form-textarea:focus {
   border-color: var(--brand-accent);
-  box-shadow: var(--shadow-focus);
+  box-shadow: 0 0 0 3px var(--brand-accent-soft);
 }
 
 .form-helper {
@@ -760,44 +1454,6 @@ body {
   color: var(--label-secondary);
   margin-top: 4px;
 }
-
-/* Swatches de Cores Intuitivos para o Lojista */
-.color-swatch-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.color-swatch-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: var(--radius-full);
-  border: 2px solid var(--separator);
-  background: var(--bg-tertiary);
-  color: var(--label-primary);
-  font-size: var(--text-footnote);
-  font-weight: var(--font-weight-semibold);
-  cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-out);
-}
-
-.color-swatch-btn.active {
-  border-color: var(--brand-accent);
-  box-shadow: 0 0 0 3px var(--brand-accent-soft);
-}
-
-.swatch-dot {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-/* ==========================================================================
-   ADMIN PANEL CARDS & PHOTO PREVIEW
-   ========================================================================== */
 
 .admin-grid {
   display: grid;
@@ -846,7 +1502,6 @@ body {
   text-align: center;
   background: var(--bg-tertiary);
   cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-out);
 }
 
 .photo-upload-dropzone:hover {
@@ -892,29 +1547,187 @@ body {
   justify-content: center;
 }
 
-/* ==========================================================================
-   FOOTER & LOCK ACCESS FOR ADMIN
-   ========================================================================== */
-
-.store-footer {
-  max-width: var(--container-xl);
-  margin: var(--space-10) auto 0;
-  padding: var(--space-6) var(--space-4);
-  border-top: 1px solid var(--separator);
+.color-swatch-grid {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  color: var(--label-secondary);
-  font-size: var(--text-footnote);
+  gap: 10px;
 }
 
-.footer-links {
+.color-swatch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: var(--radius-full);
+  border: 2px solid var(--separator);
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+  font-size: var(--text-footnote);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.color-swatch-btn.active {
+  border-color: var(--brand-accent);
+  box-shadow: 0 0 0 3px var(--brand-accent-soft);
+}
+
+.swatch-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.sub-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: var(--space-4);
+}
+
+.sub-tab-btn {
+  padding: 8px 14px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--separator);
+  background: var(--bg-tertiary);
+  color: var(--label-secondary);
+  font-size: var(--text-footnote);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sub-tab-btn.active {
+  background: var(--brand-accent);
+  color: #FFFFFF;
+  border-color: var(--brand-accent);
+}
+
+.option-tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.option-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 5px;
+  padding: 12px 10px;
+  border-radius: 14px;
+  border: 2px solid var(--separator);
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+  cursor: pointer;
+}
+
+.option-tile.active {
+  border-color: var(--brand-accent);
+  background: var(--brand-accent-soft);
+}
+
+.option-tile-icon {
+  font-size: 21px;
+}
+
+.option-tile-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.option-tile-desc {
+  font-size: 11px;
+  color: var(--label-secondary);
+}
+
+.color-picker-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 8px;
+  border-radius: var(--radius-full);
+  border: 2px dashed var(--separator-opaque);
+  background: var(--bg-tertiary);
+  font-size: var(--text-footnote);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.color-picker-pill input[type="color"] {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cover-preview-box {
+  position: relative;
+  height: 120px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--separator);
+  background: var(--bg-tertiary);
+  background-size: cover;
+  background-position: center;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.toggle-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
+.toggle-switch-row input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--brand-accent);
+  -webkit-appearance: checkbox;
+  appearance: auto;
+  flex-shrink: 0;
+}
+
+.category-edit-row {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+
+.emoji-picker-strip {
+  display: flex;
   flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.emoji-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--separator);
+  background: var(--bg-secondary);
+  font-size: 17px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .code-block-sql {
@@ -929,10 +1742,6 @@ body {
   white-space: pre;
 }
 
-/* ==========================================================================
-   LGPD BANNER & TOASTS (LIQUID GLASS)
-   ========================================================================== */
-
 .lgpd-banner {
   position: fixed;
   bottom: var(--space-4);
@@ -945,26 +1754,26 @@ body {
   -webkit-backdrop-filter: var(--liquid-blur);
   border: 1px solid var(--liquid-glass-border);
   box-shadow: var(--liquid-glass-specular), var(--liquid-glass-shadow);
-  border-radius: 22px;
+  border-radius: 20px;
   padding: var(--space-4);
   z-index: var(--z-toast);
 }
 
 .toast-notification {
   position: fixed;
-  top: 80px;
+  top: 84px;
   right: var(--space-4);
   background: var(--liquid-glass-bg-elevated);
   backdrop-filter: var(--liquid-blur);
   -webkit-backdrop-filter: var(--liquid-blur);
   color: var(--label-primary);
   border: 1px solid var(--liquid-glass-border);
-  border-left: 4px solid var(--system-green);
+  border-left: 4px solid var(--brand-accent);
   padding: 12px 18px;
-  border-radius: 16px;
+  border-radius: 14px;
   box-shadow: var(--liquid-glass-shadow);
   z-index: var(--z-max);
-  font-size: var(--text-footnote);
-  font-weight: var(--font-weight-semibold);
+  font-size: 13px;
+  font-weight: 700;
   animation: fadeIn var(--duration-fast) var(--ease-out);
 }

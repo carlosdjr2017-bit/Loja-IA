@@ -26,14 +26,34 @@ const App = (() => {
       hero_badge: 'Coleção Exclusiva • Atendimento Rápido',
       hero_title: 'Estilo e conforto no seu passo.',
       hero_description: 'Escolha suas peças favoritas na vitrine, selecione sua numeração ou tamanho e confirme tudo direto pelo WhatsApp.',
+      hero_bg_image: '',
+      hero_align: 'left',
       whatsapp_number: '',
       whatsapp_greeting: 'Olá! Vi a vitrine online e gostaria de confirmar meu pedido:',
       instagram_url: '',
       store_hours: 'Seg a Sáb • 09h às 19h',
       store_city: 'Atendimento e entrega rápida',
       accent_color: '#007AFF',
+      theme_mode: 'auto',
+      bg_tint: 'default',
+      font_style: 'apple',
+      glass_intensity: 'medium',
+      grid_columns: 'auto',
+      photo_aspect: '1 / 1',
+      card_radius: 'rounded',
+      announcement_enabled: false,
+      announcement_text: '✨ Novidades da semana • Peça direto pelo WhatsApp!',
+      announcement_bg: 'accent',
+      show_hero: true,
+      show_search: true,
+      show_category_bar: true,
+      show_footer: true,
       show_prices: true,
       allow_multiple_items: true,
+      categories: [
+        { id: 'chinelos', name: 'Chinelos', icon: '🩴', sizeLabel: 'Numeração', defaultSizes: ['33/34', '35/36', '37/38', '39/40', '41/42', '43/44'] },
+        { id: 'roupas', name: 'Roupas', icon: '👕', sizeLabel: 'Tamanho', defaultSizes: ['PP', 'P', 'M', 'G', 'GG', 'XG'] }
+      ],
       dpo_contact: 'privacidade@loja.com.br'
     },
     products: [], // Começa sem produtos cadastrados conforme briefing
@@ -44,24 +64,56 @@ const App = (() => {
     bag: [],
     adminUnlocked: false,
     adminTab: 'produtos', // 'produtos' | 'whatsapp' | 'personalizar' | 'seguranca'
+    personalizeSubTab: 'identidade', // 'identidade' | 'visual' | 'estrutura' | 'categorias'
     editingProduct: null,
     formImages: [],
     formSizes: ['33/34', '35/36', '37/38', '39/40', '41/42', '43/44']
   };
 
-  const SIZE_PRESETS = {
-    chinelos: ['33/34', '35/36', '37/38', '39/40', '41/42', '43/44'],
-    roupas: ['PP', 'P', 'M', 'G', 'GG', 'XG']
-  };
-
   const COLOR_THEMES = [
-    { name: 'Azul Apple', hex: '#007AFF', rgb: '0, 122, 255' },
-    { name: 'Preto Luxo', hex: '#1C1C1E', rgb: '28, 28, 30' },
-    { name: 'Verde Esmeralda', hex: '#34C759', rgb: '52, 199, 89' },
-    { name: 'Índigo Real', hex: '#5856D6', rgb: '88, 86, 214' },
-    { name: 'Rosa Boutique', hex: '#FF2D55', rgb: '255, 45, 85' },
-    { name: 'Laranja Solar', hex: '#FF9500', rgb: '255, 149, 0' }
+    { name: 'Vermelho Di Gaspi', hex: '#D90429' },
+    { name: 'Preto Luxo', hex: '#111111' },
+    { name: 'Azul Apple', hex: '#007AFF' },
+    { name: 'Verde Esmeralda', hex: '#20BD5A' },
+    { name: 'Índigo Real', hex: '#5856D6' },
+    { name: 'Rosa Boutique', hex: '#FF2D55' },
+    { name: 'Laranja Solar', hex: '#FF6B00' }
   ];
+
+  const CATEGORY_EMOJIS = ['🩴', '👕', '👟', '👗', '👜', '🧢', '🕶️', '🩳', '🧦', '💍', '🎁', '✨'];
+
+  function hexToRgb(hex) {
+    const clean = (hex || '#007AFF').replace('#', '').trim();
+    const full = clean.length === 3
+      ? clean.split('').map(c => c + c).join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+    const num = parseInt(full, 16);
+    if (isNaN(num)) return '0, 122, 255';
+    return `${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}`;
+  }
+
+  function getCategories() {
+    if (Array.isArray(state.settings.categories) && state.settings.categories.length > 0) {
+      return state.settings.categories;
+    }
+    return [
+      { id: 'chinelos', name: 'Chinelos', icon: '🩴', sizeLabel: 'Numeração', defaultSizes: ['33/34', '35/36', '37/38', '39/40', '41/42', '43/44'] },
+      { id: 'roupas', name: 'Roupas', icon: '👕', sizeLabel: 'Tamanho', defaultSizes: ['PP', 'P', 'M', 'G', 'GG', 'XG'] }
+    ];
+  }
+
+  function getCategoryMeta(catId) {
+    const cats = getCategories();
+    const found = cats.find(c => c.id === catId);
+    if (found) return found;
+    return {
+      id: catId || 'outros',
+      name: catId ? catId.charAt(0).toUpperCase() + catId.slice(1) : 'Produto',
+      icon: '🏷️',
+      sizeLabel: 'Tamanho',
+      defaultSizes: ['P', 'M', 'G']
+    };
+  }
 
   /**
    * Inicializa a aplicação
@@ -71,6 +123,11 @@ const App = (() => {
     state.settings = await window.SupabaseService.getSettings();
     state.products = await window.SupabaseService.getProducts();
 
+    const firstCat = getCategories()[0];
+    if (firstCat && Array.isArray(firstCat.defaultSizes)) {
+      state.formSizes = [...firstCat.defaultSizes];
+    }
+
     applyThemeAndBranding();
     renderCatalog();
     renderBagBar();
@@ -79,27 +136,124 @@ const App = (() => {
   }
 
   /**
-   * Aplica cores, textos, logo e chips de informações da loja na vitrine do comprador
+   * Renderiza a barra horizontal de departamentos (Di Gaspi),
+   * os atalhos circulares de departamento e os links do rodapé
+   */
+  function renderCategoryTabs() {
+    const cats = getCategories();
+    if (state.activeCategory !== 'todos' && !cats.some(c => c.id === state.activeCategory)) {
+      state.activeCategory = 'todos';
+    }
+
+    // 1. Barra horizontal de departamentos no Header
+    const seg = document.getElementById('category-segmented-control');
+    if (seg) {
+      seg.innerHTML = [
+        `<button type="button" class="dg-dept-link ${state.activeCategory === 'todos' ? 'active' : ''}" data-category-btn="todos" onclick="App.setCategory('todos')" role="tab">Todos os Produtos</button>`,
+        ...cats.map(cat => `
+          <button
+            type="button"
+            class="dg-dept-link ${state.activeCategory === cat.id ? 'active' : ''}"
+            data-category-btn="${escapeHtml(cat.id)}"
+            onclick="App.setCategory('${escapeHtml(cat.id)}')"
+            role="tab"
+          >
+            ${escapeHtml(cat.icon || '🏷️')} ${escapeHtml(cat.name)}
+          </button>
+        `)
+      ].join('');
+    }
+
+    // 2. Atalhos Circulares ("Navegue por Departamento")
+    const circlesGrid = document.getElementById('category-circles-grid');
+    if (circlesGrid) {
+      circlesGrid.innerHTML = [
+        `
+          <button type="button" class="dg-circle-card ${state.activeCategory === 'todos' ? 'active' : ''}" onclick="App.setCategory('todos', true)">
+            <span class="dg-circle-ring">🛍️</span>
+            <span class="dg-circle-label">Todos</span>
+          </button>
+        `,
+        ...cats.map(cat => `
+          <button type="button" class="dg-circle-card ${state.activeCategory === cat.id ? 'active' : ''}" onclick="App.setCategory('${escapeHtml(cat.id)}', true)">
+            <span class="dg-circle-ring">${escapeHtml(cat.icon || '🏷️')}</span>
+            <span class="dg-circle-label">${escapeHtml(cat.name)}</span>
+          </button>
+        `)
+      ].join('');
+    }
+
+    // 3. Links de Departamentos no Rodapé Escuro
+    const footerCats = document.getElementById('footer-categories-list');
+    if (footerCats) {
+      footerCats.innerHTML = [
+        `<button type="button" class="dg-footer-link" onclick="App.setCategory('todos', true)">Todos os Produtos</button>`,
+        ...cats.map(cat => `
+          <button type="button" class="dg-footer-link" onclick="App.setCategory('${escapeHtml(cat.id)}', true)">
+            ${escapeHtml(cat.icon || '🏷️')} ${escapeHtml(cat.name)}
+          </button>
+        `)
+      ].join('');
+    }
+  }
+
+  /**
+   * Aplica TODAS as personalizações de aparência, tema, tipografia, vidro, capa e estrutura
    */
   function applyThemeAndBranding() {
     const s = state.settings;
-    const themeObj = COLOR_THEMES.find(c => c.hex.toLowerCase() === (s.accent_color || '').toLowerCase()) || COLOR_THEMES[0];
+    const root = document.documentElement;
 
-    document.documentElement.style.setProperty('--brand-accent', themeObj.hex);
-    document.documentElement.style.setProperty('--brand-accent-rgb', themeObj.rgb);
-    document.documentElement.style.setProperty('--brand-accent-soft', `rgba(${themeObj.rgb}, 0.12)`);
+    // 1. Cor Principal (Livre ou Pré-definida)
+    const accentHex = (s.accent_color && /^#[0-9A-Fa-f]{3,6}$/.test(s.accent_color)) ? s.accent_color : '#D90429';
+    const accentRgb = hexToRgb(accentHex);
+    root.style.setProperty('--brand-accent', accentHex);
+    root.style.setProperty('--brand-accent-rgb', accentRgb);
+    root.style.setProperty('--brand-accent-soft', `rgba(${accentRgb}, 0.12)`);
+
+    // 2. Modo de Tema (Claro / Escuro / Automático)
+    if (s.theme_mode === 'light' || s.theme_mode === 'dark') {
+      root.setAttribute('data-theme', s.theme_mode);
+    } else {
+      root.removeAttribute('data-theme');
+    }
+
+    // 3. Tom de Fundo, Fonte, Intensidade Liquid Glass e Cantos Concêntricos
+    root.setAttribute('data-bg-tint', s.bg_tint || 'minimal');
+    root.setAttribute('data-font', s.font_style || 'apple');
+    root.setAttribute('data-glass', s.glass_intensity || 'medium');
+    root.setAttribute('data-radius', s.card_radius || 'soft');
+    root.style.setProperty('--product-photo-aspect', s.photo_aspect || '3 / 4');
+
+    // 4. Faixa de Avisos no Topo
+    const annBar = document.getElementById('announcement-bar');
+    const annText = document.getElementById('announcement-text-display');
+    if (annBar && annText) {
+      if (s.announcement_enabled && s.announcement_text && s.announcement_text.trim()) {
+        annBar.classList.remove('hidden', 'announcement-accent', 'announcement-dark', 'announcement-green');
+        annBar.classList.add(`announcement-${s.announcement_bg || 'accent'}`);
+        annText.textContent = s.announcement_text;
+      } else {
+        annBar.classList.add('hidden');
+      }
+    }
 
     document.title = `${s.store_name || 'Vitrine'} — Mostruário Oficial`;
 
     const nameEl = document.getElementById('store-name-display');
     const subEl = document.getElementById('store-subtitle-display');
     const logoBadge = document.getElementById('store-logo-badge');
+    const heroBanner = document.getElementById('hero-banner');
     const heroBadge = document.getElementById('hero-badge-display');
     const heroTitle = document.getElementById('hero-store-title');
     const heroDesc = document.getElementById('hero-store-desc');
+    const footerEl = document.getElementById('store-footer');
     const footerName = document.getElementById('footer-store-name');
     const infoPills = document.getElementById('store-info-pills');
     const navWhatsappBtn = document.getElementById('nav-whatsapp-direct');
+    const toolbarFilters = document.getElementById('toolbar-filters');
+    const catControl = document.getElementById('category-segmented-control');
+    const searchWrap = document.getElementById('search-box-wrap');
 
     if (nameEl) nameEl.textContent = s.store_name || 'Vitrine Premium';
     if (subEl) subEl.textContent = s.store_subtitle || 'Chinelos & Roupas Exclusivas';
@@ -113,13 +267,64 @@ const App = (() => {
       }
     }
 
-    if (heroBadge) heroBadge.textContent = `✨ ${s.hero_badge || 'Coleção Exclusiva • Atendimento Rápido'}`;
+    // 5. Banner / Capa (Visibilidade, Foto de Fundo e Alinhamento)
+    if (heroBanner) {
+      heroBanner.classList.toggle('hidden', s.show_hero === false);
+      heroBanner.classList.toggle('align-center', s.hero_align === 'center');
+      if (s.hero_bg_image && s.hero_bg_image.trim()) {
+        heroBanner.classList.add('has-cover-image');
+        heroBanner.style.backgroundImage = `url("${s.hero_bg_image}")`;
+      } else {
+        heroBanner.classList.remove('has-cover-image');
+        heroBanner.style.backgroundImage = '';
+      }
+    }
+
+    if (heroBadge) {
+      if (s.hero_badge && s.hero_badge.trim()) {
+        heroBadge.classList.remove('hidden');
+        heroBadge.textContent = `✨ ${s.hero_badge}`;
+      } else {
+        heroBadge.classList.add('hidden');
+      }
+    }
     if (heroTitle) heroTitle.textContent = s.hero_title || s.store_name || 'Vitrine Premium';
     if (heroDesc) {
       heroDesc.textContent = s.hero_description || 'Escolha suas peças favoritas na vitrine, selecione sua numeração ou tamanho e confirme tudo direto pelo WhatsApp.';
     }
 
+    // 6. Visibilidade da Barra de Categorias, Busca, Benefícios, Círculos e Rodapé
+    const benefitsBar = document.getElementById('benefits-bar');
+    const benefitCity = document.getElementById('benefit-city-text');
+    const circlesSection = document.getElementById('category-circles-section');
+    const footerSub = document.getElementById('footer-store-subtitle');
+    const footerMeta = document.getElementById('footer-store-meta');
+    const footerWa = document.getElementById('footer-whatsapp-link');
+    const footerIg = document.getElementById('footer-instagram-link');
+
+    if (searchWrap) searchWrap.classList.toggle('hidden', s.show_search === false);
+    if (toolbarFilters) toolbarFilters.classList.toggle('hidden', s.show_category_bar === false);
+    if (benefitsBar) benefitsBar.classList.toggle('hidden', s.show_benefits_bar === false);
+    if (benefitCity) benefitCity.textContent = s.store_city || 'Atendimento e entrega rápida';
+    if (circlesSection) circlesSection.classList.toggle('hidden', s.show_category_circles === false);
+    if (footerEl) footerEl.classList.toggle('hidden', s.show_footer === false);
+
+    if (footerSub) footerSub.textContent = s.store_subtitle || 'Moda dos pés à cabeça • Chinelos & Roupas Exclusivas';
+    if (footerMeta) {
+      const metaLines = [];
+      if (s.store_hours) metaLines.push(`🕒 ${escapeHtml(s.store_hours)}`);
+      if (s.store_city) metaLines.push(`📍 ${escapeHtml(s.store_city)}`);
+      footerMeta.innerHTML = metaLines.join('<br/>');
+    }
+
+    // Atualiza as abas dinâmicas de categorias, círculos e rodapé
+    renderCategoryTabs();
+
     // Pílulas de informações rápidas (Horário, Cidade/Entrega, Instagram)
+    const igClean = s.instagram_url
+      ? (s.instagram_url.startsWith('http') ? s.instagram_url : `https://instagram.com/${s.instagram_url.replace('@', '')}`)
+      : '';
+
     if (infoPills) {
       const pills = [];
       if (s.store_hours) {
@@ -128,23 +333,41 @@ const App = (() => {
       if (s.store_city) {
         pills.push(`<span class="info-chip">📍 ${escapeHtml(s.store_city)}</span>`);
       }
-      if (s.instagram_url) {
-        const igClean = s.instagram_url.startsWith('http')
-          ? s.instagram_url
-          : `https://instagram.com/${s.instagram_url.replace('@', '')}`;
-        pills.push(`<a href="${escapeHtml(igClean)}" target="_blank" rel="noopener noreferrer" class="info-chip" style="color: var(--brand-accent);">📸 Instagram</a>`);
+      if (igClean) {
+        pills.push(`<a href="${escapeHtml(igClean)}" target="_blank" rel="noopener noreferrer" class="info-chip">📸 Instagram</a>`);
       }
       infoPills.innerHTML = pills.join('');
     }
 
-    // Botão rápido de dúvida no WhatsApp na barra do comprador (se número estiver configurado)
+    if (footerIg) {
+      if (igClean) {
+        footerIg.classList.remove('hidden');
+        footerIg.href = igClean;
+      } else {
+        footerIg.classList.add('hidden');
+      }
+    }
+
+    // Botão rápido de dúvida no WhatsApp na barra do comprador e no rodapé
+    const cleanPhone = (s.whatsapp_number || '').replace(/\D/g, '');
+    const directWaUrl = cleanPhone
+      ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Olá! Estou visitando a vitrine da ${s.store_name} e gostaria de tirar uma dúvida.`)}`
+      : '';
+
     if (navWhatsappBtn) {
-      const cleanPhone = (s.whatsapp_number || '').replace(/\D/g, '');
-      if (cleanPhone) {
+      if (directWaUrl) {
         navWhatsappBtn.classList.remove('hidden');
-        navWhatsappBtn.href = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Olá! Estou visitando a vitrine da ${s.store_name} e gostaria de tirar uma dúvida.`)}`;
+        navWhatsappBtn.href = directWaUrl;
       } else {
         navWhatsappBtn.classList.add('hidden');
+      }
+    }
+    if (footerWa) {
+      if (directWaUrl) {
+        footerWa.classList.remove('hidden');
+        footerWa.href = directWaUrl;
+      } else {
+        footerWa.classList.add('hidden');
       }
     }
   }
@@ -163,10 +386,19 @@ const App = (() => {
     const container = document.getElementById('catalog-container');
     if (!container) return;
 
+    const shelfHeading = document.getElementById('shelf-heading-title');
+    const shelfCount = document.getElementById('shelf-product-count');
+    if (shelfHeading) {
+      shelfHeading.textContent = state.activeCategory === 'todos'
+        ? 'Vitrine em Destaque'
+        : getCategoryMeta(state.activeCategory).name;
+    }
+
     const activeProducts = state.products.filter(p => p.active !== false);
 
     // Estado inicial sem produtos (Visão limpa para o comprador)
     if (activeProducts.length === 0) {
+      if (shelfCount) shelfCount.textContent = '0 itens';
       container.innerHTML = `
         <div class="empty-showcase animate-fade-in">
           <div class="empty-icon-circle" aria-hidden="true">🛍️</div>
@@ -187,6 +419,10 @@ const App = (() => {
         (product.description && product.description.toLowerCase().includes(query));
       return matchesCat && matchesSearch;
     });
+
+    if (shelfCount) {
+      shelfCount.textContent = `${filtered.length} ${filtered.length === 1 ? 'item disponível' : 'itens disponíveis'}`;
+    }
 
     if (filtered.length === 0) {
       container.innerHTML = `
@@ -211,16 +447,17 @@ const App = (() => {
       const currentImgIdx = state.activeImageIndex[product.id] || 0;
       const currentImgUrl = images[currentImgIdx] || images[0];
 
+      const catMeta = getCategoryMeta(product.category);
       const sizes = Array.isArray(product.sizes) && product.sizes.length > 0
         ? product.sizes
-        : (product.category === 'chinelos' ? ['37/38', '39/40', '41/42'] : ['P', 'M', 'G']);
+        : (catMeta.defaultSizes && catMeta.defaultSizes.length > 0 ? catMeta.defaultSizes : ['Único']);
 
       const selectedSize = state.selectedSizes[product.id] || sizes[0];
       state.selectedSizes[product.id] = selectedSize;
 
       const formattedPrice = state.settings.show_prices ? formatCurrency(product.price) : null;
-      const categoryLabel = product.category === 'chinelos' ? '🩴 Chinelos' : '👕 Roupas';
-      const sizePromptLabel = product.category === 'chinelos' ? '1. Escolha a numeração:' : '1. Escolha o tamanho:';
+      const categoryLabel = `${escapeHtml(catMeta.icon || '🏷️')} ${escapeHtml(catMeta.name)}`;
+      const sizePromptLabel = `1. Escolha (${escapeHtml(catMeta.sizeLabel || 'Tamanho')}):`;
 
       return `
         <article class="product-card animate-fade-in" data-product-id="${product.id}">
@@ -244,7 +481,12 @@ const App = (() => {
           <div class="product-body">
             <h3 class="product-title">${escapeHtml(product.name)}</h3>
             ${product.description ? `<p class="product-desc">${escapeHtml(product.description)}</p>` : ''}
-            ${formattedPrice ? `<div class="product-price-tag">${formattedPrice}</div>` : ''}
+            ${formattedPrice ? `
+              <div class="product-price-block">
+                <div class="product-price-tag">${formattedPrice}</div>
+                <div class="product-price-note">💬 Confirmar pedido no WhatsApp</div>
+              </div>
+            ` : ''}
 
             <span class="sizes-label">${sizePromptLabel}</span>
             <div class="sizes-selector" role="radiogroup" aria-label="${sizePromptLabel}">
@@ -285,7 +527,10 @@ const App = (() => {
       `;
     }).join('');
 
-    container.innerHTML = `<div class="products-grid">${cardsHtml}</div>`;
+    const gridClass = state.settings.grid_columns && state.settings.grid_columns !== 'auto'
+      ? `cols-${state.settings.grid_columns}`
+      : '';
+    container.innerHTML = `<div class="products-grid ${gridClass}">${cardsHtml}</div>`;
   }
 
   function selectSize(productId, size) {
@@ -298,12 +543,14 @@ const App = (() => {
     renderCatalog();
   }
 
-  function setCategory(category) {
+  function setCategory(category, scrollToShelf = false) {
     state.activeCategory = category;
-    document.querySelectorAll('[data-category-btn]').forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-category-btn') === category);
-    });
+    renderCategoryTabs();
     renderCatalog();
+    if (scrollToShelf) {
+      const shelf = document.getElementById('vitrine-produtos');
+      if (shelf) shelf.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }
 
   function addToBag(productId, openCheckinImmediately = false) {
@@ -346,9 +593,16 @@ const App = (() => {
    */
   function renderBagBar() {
     const bar = document.getElementById('floating-bag-bar');
+    const headerBadge = document.getElementById('header-bag-count');
+    const totalItems = state.bag.reduce((acc, item) => acc + item.qty, 0);
+
+    if (headerBadge) {
+      headerBadge.textContent = String(totalItems);
+      headerBadge.classList.toggle('hidden', totalItems === 0);
+    }
+
     if (!bar) return;
 
-    const totalItems = state.bag.reduce((acc, item) => acc + item.qty, 0);
     if (totalItems === 0) {
       bar.classList.add('hidden');
       return;
@@ -413,7 +667,8 @@ const App = (() => {
       const priceStr = (state.settings.show_prices && item.product.price)
         ? ` • ${formatCurrency(item.product.price * item.qty)}`
         : '';
-      const sizeLabel = item.product.category === 'chinelos' ? 'Numeração' : 'Tamanho';
+      const catMeta = getCategoryMeta(item.product.category);
+      const sizeLabel = catMeta.sizeLabel || 'Tamanho';
 
       return `
         <div class="flex items-center justify-between p-3 bg-secondary rounded-lg" style="margin-bottom: 8px;">
@@ -456,7 +711,8 @@ const App = (() => {
     await window.CryptoEngine.setSecureStorage(SAVED_CHECKIN_USER_KEY, { name, phone, address });
 
     const itemsLines = state.bag.map((item, i) => {
-      const catType = item.product.category === 'chinelos' ? 'Numeração' : 'Tamanho';
+      const catMeta = getCategoryMeta(item.product.category);
+      const catType = catMeta.sizeLabel || 'Tamanho';
       const pricePart = (state.settings.show_prices && item.product.price)
         ? ` | Valor: ${formatCurrency(item.product.price * item.qty)}`
         : '';
@@ -676,19 +932,25 @@ const App = (() => {
   }
 
   /**
-   * ABA 1: Cadastro Super Simples e Intuitivo de Produtos (Chinelos e Roupas)
+   * ABA 1: Cadastro Super Simples e Intuitivo de Produtos (Dinâmico por Categorias)
    */
   function renderAdminProductsTab() {
+    const categories = getCategories();
+    const firstCat = categories[0];
+
     const editing = state.editingProduct || {
       id: '',
       name: '',
-      category: 'chinelos',
+      category: firstCat.id,
       description: '',
       price: ''
     };
 
-    const currentCategory = editing.category || 'chinelos';
-    const presets = SIZE_PRESETS[currentCategory] || SIZE_PRESETS.chinelos;
+    const currentCategory = categories.some(c => c.id === editing.category) ? editing.category : firstCat.id;
+    const currentCatMeta = getCategoryMeta(currentCategory);
+    const presets = Array.isArray(currentCatMeta.defaultSizes) && currentCatMeta.defaultSizes.length > 0
+      ? currentCatMeta.defaultSizes
+      : ['P', 'M', 'G'];
 
     return `
       <div class="admin-grid">
@@ -704,26 +966,22 @@ const App = (() => {
           <form onsubmit="App.handleSaveProduct(event)">
             <input type="hidden" id="prod-id" value="${escapeHtml(editing.id)}" />
 
-            <!-- Passo 1: Tipo de Produto -->
+            <!-- Passo 1: Categoria do Produto (Dinâmica) -->
             <div class="form-group">
-              <label class="form-label">1. Qual é o tipo de produto? *</label>
-              <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 10px;">
-                <button
-                  type="button"
-                  class="hig-btn ${currentCategory === 'chinelos' ? 'hig-btn-primary' : 'hig-btn-ghost'}"
-                  onclick="App.handleCategoryChangeInForm('chinelos')"
-                >
-                  🩴 Chinelo / Calçado
-                </button>
-                <button
-                  type="button"
-                  class="hig-btn ${currentCategory === 'roupas' ? 'hig-btn-primary' : 'hig-btn-ghost'}"
-                  onclick="App.handleCategoryChangeInForm('roupas')"
-                >
-                  👕 Roupa / Vestuário
-                </button>
+              <label class="form-label">1. Em qual categoria este produto entra? *</label>
+              <div class="flex flex-wrap gap-2">
+                ${categories.map(cat => `
+                  <button
+                    type="button"
+                    class="hig-btn hig-btn-sm ${currentCategory === cat.id ? 'hig-btn-primary' : 'hig-btn-ghost'}"
+                    style="flex: 1 1 130px;"
+                    onclick="App.handleCategoryChangeInForm('${escapeHtml(cat.id)}')"
+                  >
+                    ${escapeHtml(cat.icon || '🏷️')} ${escapeHtml(cat.name)}
+                  </button>
+                `).join('')}
               </div>
-              <input type="hidden" id="prod-category" value="${currentCategory}" />
+              <input type="hidden" id="prod-category" value="${escapeHtml(currentCategory)}" />
             </div>
 
             <!-- Passo 2: Nome e Preço -->
@@ -856,6 +1114,7 @@ const App = (() => {
               ${state.products.map(prod => {
                 const thumb = (prod.images && prod.images[0]) || 'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?auto=format&fit=crop&w=200&q=60';
                 const priceTxt = formatCurrency(prod.price) || 'Sem preço exibido';
+                const catMeta = getCategoryMeta(prod.category);
                 return `
                   <div class="admin-product-row">
                     <div class="flex items-center gap-3" style="min-width: 0;">
@@ -865,7 +1124,7 @@ const App = (() => {
                           ${escapeHtml(prod.name)}
                         </div>
                         <div class="text-caption1 text-secondary">
-                          ${prod.category === 'chinelos' ? '🩴 Chinelo' : '👕 Roupa'} • ${priceTxt}
+                          ${escapeHtml(catMeta.icon || '🏷️')} ${escapeHtml(catMeta.name)} • ${priceTxt}
                         </div>
                         <div class="text-caption2 text-tertiary">
                           Tam: ${(prod.sizes || []).join(', ')}
@@ -1001,110 +1260,579 @@ const App = (() => {
   }
 
   /**
-   * ABA 3: Personalização Visual da Loja Sem Complicações (Requisito 2 e 3)
+   * ABA 3: Editor Visual Completo de Estrutura & Aparência (100% Intuitivo)
    */
   function renderAdminPersonalizeTab() {
     const s = state.settings;
-    return `
-      <div class="admin-card" style="max-width: 680px; margin: 0 auto;">
-        <h4 class="text-title3" style="margin-bottom: 4px;">🎨 Personalizar Aparência e Textos da Vitrine</h4>
-        <p class="text-caption1 text-secondary" style="margin-bottom: var(--space-4);">
-          Deixe o site com a cara da sua marca em poucos cliques, sem precisar entender de programação.
-        </p>
+    const sub = state.personalizeSubTab || 'identidade';
+    const categories = getCategories();
 
-        <form onsubmit="App.handleSavePersonalization(event)">
-          <div class="grid" style="grid-template-columns: 1fr 1fr; gap: var(--space-3);">
+    return `
+      <div class="admin-card">
+        <div class="flex items-center justify-between flex-wrap gap-3" style="margin-bottom: var(--space-3);">
+          <div>
+            <h4 class="text-title3" style="margin-bottom: 2px;">🎨 Editor de Aparência & Estrutura do Site</h4>
+            <p class="text-caption1 text-secondary">
+              As mudanças aparecem em tempo real. Quando gostar do resultado, clique em <strong>Salvar Tudo</strong> lá embaixo!
+            </p>
+          </div>
+          <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" onclick="App.resetAppearanceDefaults()">
+            ↺ Restaurar Padrão
+          </button>
+        </div>
+
+        <!-- Sub-abas Visuais -->
+        <div class="sub-tabs" role="tablist">
+          <button type="button" class="sub-tab-btn ${sub === 'identidade' ? 'active' : ''}" onclick="App.switchPersonalizeSubTab('identidade')">
+            🖼️ Identidade & Capa
+          </button>
+          <button type="button" class="sub-tab-btn ${sub === 'visual' ? 'active' : ''}" onclick="App.switchPersonalizeSubTab('visual')">
+            🎨 Cores, Tema & Vidro
+          </button>
+          <button type="button" class="sub-tab-btn ${sub === 'estrutura' ? 'active' : ''}" onclick="App.switchPersonalizeSubTab('estrutura')">
+            📐 Estrutura & Avisos
+          </button>
+          <button type="button" class="sub-tab-btn ${sub === 'categorias' ? 'active' : ''}" onclick="App.switchPersonalizeSubTab('categorias')">
+            🏷️ Categorias (${categories.length})
+          </button>
+        </div>
+
+        <!-- SUB-ABA 1: IDENTIDADE & CAPA (BANNER) -->
+        ${sub === 'identidade' ? `
+          <div class="flex flex-col gap-3">
+            <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3);">
+              <div class="form-group">
+                <label class="form-label" for="pers-store-name">Nome da Sua Loja *</label>
+                <input
+                  type="text"
+                  id="pers-store-name"
+                  class="form-input"
+                  value="${escapeHtml(s.store_name)}"
+                  oninput="App.previewSetting('store_name', this.value)"
+                />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="pers-store-sub">Slogan / Subtítulo Curto</label>
+                <input
+                  type="text"
+                  id="pers-store-sub"
+                  class="form-input"
+                  value="${escapeHtml(s.store_subtitle)}"
+                  oninput="App.previewSetting('store_subtitle', this.value)"
+                />
+              </div>
+            </div>
+
+            <!-- Upload fácil de Logo -->
             <div class="form-group">
-              <label class="form-label" for="pers-store-name">Nome da Sua Loja *</label>
-              <input type="text" id="pers-store-name" class="form-input" value="${escapeHtml(s.store_name)}" required />
+              <label class="form-label">Logo da Loja (Opcional)</label>
+              <div class="flex items-center gap-3 flex-wrap">
+                <label class="hig-btn hig-btn-secondary hig-btn-sm cursor-pointer">
+                  🖼️ Escolher Logo do Aparelho
+                  <input type="file" accept="image/*" style="display: none;" onchange="App.handleLogoUpload(event)" />
+                </label>
+                ${s.logo_url ? `
+                  <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.clearLogo()">
+                    Remover Logo
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- Foto de Capa do Banner (Hero) -->
+            <div class="form-group">
+              <label class="form-label">Foto de Fundo da Capa / Banner (Opcional)</label>
+              <div
+                class="cover-preview-box"
+                style="${s.hero_bg_image ? `background-image: linear-gradient(rgba(0,0,0,0.45), rgba(0,0,0,0.45)), url('${escapeHtml(s.hero_bg_image)}'); color: #fff;` : ''}"
+              >
+                <span class="text-footnote font-semibold">
+                  ${s.hero_bg_image ? '✅ Foto de capa ativa no topo do site' : 'Sem foto de fundo (usando visual limpo Apple HIG)'}
+                </span>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <label class="hig-btn hig-btn-secondary hig-btn-sm cursor-pointer">
+                  📷 Escolher Foto de Capa
+                  <input type="file" accept="image/*" style="display: none;" onchange="App.handleHeroCoverUpload(event)" />
+                </label>
+                ${s.hero_bg_image ? `
+                  <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.clearHeroCover()">
+                    Remover Foto de Capa
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- Alinhamento da Capa -->
+            <div class="form-group">
+              <label class="form-label">Alinhamento dos Textos da Capa</label>
+              <div class="option-tile-grid">
+                <button type="button" class="option-tile ${(s.hero_align || 'left') === 'left' ? 'active' : ''}" onclick="App.previewSetting('hero_align', 'left', true)">
+                  <span class="option-tile-icon">⬅️</span>
+                  <span class="option-tile-title">À Esquerda</span>
+                  <span class="option-tile-desc">Clássico moderno</span>
+                </button>
+                <button type="button" class="option-tile ${s.hero_align === 'center' ? 'active' : ''}" onclick="App.previewSetting('hero_align', 'center', true)">
+                  <span class="option-tile-icon">↔️</span>
+                  <span class="option-tile-title">Centralizado</span>
+                  <span class="option-tile-desc">Estilo vitrine/boutique</span>
+                </button>
+              </div>
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="pers-store-sub">Slogan / Subtítulo Curto</label>
-              <input type="text" id="pers-store-sub" class="form-input" value="${escapeHtml(s.store_subtitle)}" />
+              <label class="form-label" for="pers-hero-badge">Selo de Destaque no Topo</label>
+              <input
+                type="text"
+                id="pers-hero-badge"
+                class="form-input"
+                placeholder="Deixe vazio para ocultar o selo"
+                value="${escapeHtml(s.hero_badge || '')}"
+                oninput="App.previewSetting('hero_badge', this.value)"
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="pers-hero-title">Frase Principal de Boas-Vindas</label>
+              <input
+                type="text"
+                id="pers-hero-title"
+                class="form-input"
+                value="${escapeHtml(s.hero_title || '')}"
+                oninput="App.previewSetting('hero_title', this.value)"
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="pers-hero-desc">Texto Explicativo da Vitrine</label>
+              <textarea
+                id="pers-hero-desc"
+                class="form-textarea"
+                rows="2"
+                oninput="App.previewSetting('hero_description', this.value)"
+              >${escapeHtml(s.hero_description || '')}</textarea>
             </div>
           </div>
+        ` : ''}
 
-          <!-- Upload fácil de Logo -->
-          <div class="form-group">
-            <label class="form-label">Logo da Loja (Opcional)</label>
-            <div class="flex items-center gap-3 flex-wrap">
-              <label class="hig-btn hig-btn-secondary hig-btn-sm cursor-pointer">
-                🖼️ Escolher Imagem da Logo no Aparelho
-                <input type="file" accept="image/*" style="display: none;" onchange="App.handleLogoUpload(event)" />
-              </label>
-              ${s.logo_url ? `
-                <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.clearLogo()">
-                  Remover Logo (Usar Inicial)
+        <!-- SUB-ABA 2: CORES, TEMA, FONTE & LIQUID GLASS -->
+        ${sub === 'visual' ? `
+          <div class="flex flex-col gap-4">
+            <!-- Modo de Tema -->
+            <div class="form-group">
+              <label class="form-label">1. Tema do Site (Claro / Escuro)</label>
+              <div class="option-tile-grid">
+                <button type="button" class="option-tile ${(s.theme_mode || 'auto') === 'auto' ? 'active' : ''}" onclick="App.previewSetting('theme_mode', 'auto', true)">
+                  <span class="option-tile-icon">🌗</span>
+                  <span class="option-tile-title">Automático</span>
+                  <span class="option-tile-desc">Segue o celular</span>
                 </button>
+                <button type="button" class="option-tile ${s.theme_mode === 'light' ? 'active' : ''}" onclick="App.previewSetting('theme_mode', 'light', true)">
+                  <span class="option-tile-icon">☀️</span>
+                  <span class="option-tile-title">Sempre Claro</span>
+                  <span class="option-tile-desc">Limpo e luminoso</span>
+                </button>
+                <button type="button" class="option-tile ${s.theme_mode === 'dark' ? 'active' : ''}" onclick="App.previewSetting('theme_mode', 'dark', true)">
+                  <span class="option-tile-icon">🌙</span>
+                  <span class="option-tile-title">Sempre Escuro</span>
+                  <span class="option-tile-desc">Sofisticado</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Cor Principal + Seletor Livre -->
+            <div class="form-group">
+              <label class="form-label">2. Cor Principal dos Botões e Destaques</label>
+              <div class="color-swatch-grid">
+                ${COLOR_THEMES.map(c => `
+                  <button
+                    type="button"
+                    class="color-swatch-btn ${(s.accent_color || '#007AFF').toLowerCase() === c.hex.toLowerCase() ? 'active' : ''}"
+                    onclick="App.previewSetting('accent_color', '${c.hex}', true)"
+                  >
+                    <span class="swatch-dot" style="background: ${c.hex};"></span>
+                    <span>${c.name}</span>
+                  </button>
+                `).join('')}
+
+                <label class="color-picker-pill" title="Escolher qualquer cor personalizada">
+                  <input
+                    type="color"
+                    value="${escapeHtml(s.accent_color || '#007AFF')}"
+                    oninput="App.previewSetting('accent_color', this.value, false)"
+                    onchange="App.previewSetting('accent_color', this.value, true)"
+                  />
+                  <span>🎨 Cor Livre</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Tom de Fundo da Página -->
+            <div class="form-group">
+              <label class="form-label">3. Tom do Fundo da Página</label>
+              <div class="option-tile-grid">
+                <button type="button" class="option-tile ${(s.bg_tint || 'default') === 'default' ? 'active' : ''}" onclick="App.previewSetting('bg_tint', 'default', true)">
+                  <span class="option-tile-icon">⚪</span>
+                  <span class="option-tile-title">Padrão Apple</span>
+                </button>
+                <button type="button" class="option-tile ${s.bg_tint === 'warm' ? 'active' : ''}" onclick="App.previewSetting('bg_tint', 'warm', true)">
+                  <span class="option-tile-icon">🏜️</span>
+                  <span class="option-tile-title">Areia / Creme</span>
+                </button>
+                <button type="button" class="option-tile ${s.bg_tint === 'cool' ? 'active' : ''}" onclick="App.previewSetting('bg_tint', 'cool', true)">
+                  <span class="option-tile-icon">❄️</span>
+                  <span class="option-tile-title">Gelo Azulado</span>
+                </button>
+                <button type="button" class="option-tile ${s.bg_tint === 'rose' ? 'active' : ''}" onclick="App.previewSetting('bg_tint', 'rose', true)">
+                  <span class="option-tile-icon">🌸</span>
+                  <span class="option-tile-title">Rosé Suave</span>
+                </button>
+                <button type="button" class="option-tile ${s.bg_tint === 'minimal' ? 'active' : ''}" onclick="App.previewSetting('bg_tint', 'minimal', true)">
+                  <span class="option-tile-icon">◻️</span>
+                  <span class="option-tile-title">Puro Minimal</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Tipografia / Estilo de Letra -->
+            <div class="form-group">
+              <label class="form-label">4. Estilo da Fonte (Letras do Site)</label>
+              <div class="option-tile-grid">
+                <button type="button" class="option-tile ${(s.font_style || 'apple') === 'apple' ? 'active' : ''}" onclick="App.previewSetting('font_style', 'apple', true)">
+                  <span class="option-tile-icon" style="font-family: var(--font-system); font-weight: 700;">Aa</span>
+                  <span class="option-tile-title">Moderna Apple</span>
+                  <span class="option-tile-desc">Limpa e direta</span>
+                </button>
+                <button type="button" class="option-tile ${s.font_style === 'editorial' ? 'active' : ''}" onclick="App.previewSetting('font_style', 'editorial', true)">
+                  <span class="option-tile-icon" style="font-family: Georgia, serif; font-weight: 700;">Aa</span>
+                  <span class="option-tile-title">Elegante Boutique</span>
+                  <span class="option-tile-desc">Títulos com serifa</span>
+                </button>
+                <button type="button" class="option-tile ${s.font_style === 'rounded' ? 'active' : ''}" onclick="App.previewSetting('font_style', 'rounded', true)">
+                  <span class="option-tile-icon" style="font-family: var(--font-rounded); font-weight: 700;">Aa</span>
+                  <span class="option-tile-title">Arredondada</span>
+                  <span class="option-tile-desc">Leve e amigável</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Intensidade do Liquid Glass -->
+            <div class="form-group">
+              <label class="form-label">5. Intensidade do Efeito Apple Liquid Glass (Vidro)</label>
+              <div class="option-tile-grid">
+                <button type="button" class="option-tile ${s.glass_intensity === 'low' ? 'active' : ''}" onclick="App.previewSetting('glass_intensity', 'low', true)">
+                  <span class="option-tile-icon">🧊</span>
+                  <span class="option-tile-title">Sutil</span>
+                  <span class="option-tile-desc">Mais sólido</span>
+                </button>
+                <button type="button" class="option-tile ${(s.glass_intensity || 'medium') === 'medium' ? 'active' : ''}" onclick="App.previewSetting('glass_intensity', 'medium', true)">
+                  <span class="option-tile-icon">💧</span>
+                  <span class="option-tile-title">Equilibrado</span>
+                  <span class="option-tile-desc">Padrão iOS 26</span>
+                </button>
+                <button type="button" class="option-tile ${s.glass_intensity === 'high' ? 'active' : ''}" onclick="App.previewSetting('glass_intensity', 'high', true)">
+                  <span class="option-tile-icon">✨</span>
+                  <span class="option-tile-title">Intenso</span>
+                  <span class="option-tile-desc">Bem translúcido</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- SUB-ABA 3: ESTRUTURA DA VITRINE, FAIXA DE AVISOS & SEÇÕES -->
+        ${sub === 'estrutura' ? `
+          <div class="flex flex-col gap-4">
+            <!-- Layout dos Produtos -->
+            <div class="form-group">
+              <label class="form-label">1. Formato da Grade de Produtos</label>
+              <div class="option-tile-grid">
+                <button type="button" class="option-tile ${(s.grid_columns || 'auto') === 'auto' ? 'active' : ''}" onclick="App.previewSetting('grid_columns', 'auto', true)">
+                  <span class="option-tile-icon">⊞</span>
+                  <span class="option-tile-title">Automático</span>
+                  <span class="option-tile-desc">Adapta à tela</span>
+                </button>
+                <button type="button" class="option-tile ${s.grid_columns === '2' ? 'active' : ''}" onclick="App.previewSetting('grid_columns', '2', true)">
+                  <span class="option-tile-icon">◫</span>
+                  <span class="option-tile-title">2 por Linha</span>
+                  <span class="option-tile-desc">Fotos maiores</span>
+                </button>
+                <button type="button" class="option-tile ${s.grid_columns === '3' ? 'active' : ''}" onclick="App.previewSetting('grid_columns', '3', true)">
+                  <span class="option-tile-icon">▦</span>
+                  <span class="option-tile-title">3 por Linha</span>
+                  <span class="option-tile-desc">Vitrine equilibrada</span>
+                </button>
+                <button type="button" class="option-tile ${s.grid_columns === '4' ? 'active' : ''}" onclick="App.previewSetting('grid_columns', '4', true)">
+                  <span class="option-tile-icon">▤</span>
+                  <span class="option-tile-title">4 por Linha</span>
+                  <span class="option-tile-desc">Mais itens na tela</span>
+                </button>
+                <button type="button" class="option-tile ${s.grid_columns === 'list' ? 'active' : ''}" onclick="App.previewSetting('grid_columns', 'list', true)">
+                  <span class="option-tile-icon">☰</span>
+                  <span class="option-tile-title">Modo Lista</span>
+                  <span class="option-tile-desc">Cartão horizontal</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Formato das Fotos -->
+            <div class="form-group">
+              <label class="form-label">2. Proporção das Fotos dos Produtos</label>
+              <div class="option-tile-grid">
+                <button type="button" class="option-tile ${(s.photo_aspect || '1 / 1') === '1 / 1' ? 'active' : ''}" onclick="App.previewSetting('photo_aspect', '1 / 1', true)">
+                  <span class="option-tile-icon">⬜</span>
+                  <span class="option-tile-title">Quadrada (1:1)</span>
+                  <span class="option-tile-desc">Padrão Instagram</span>
+                </button>
+                <button type="button" class="option-tile ${s.photo_aspect === '3 / 4' ? 'active' : ''}" onclick="App.previewSetting('photo_aspect', '3 / 4', true)">
+                  <span class="option-tile-icon">📱</span>
+                  <span class="option-tile-title">Retrato (3:4)</span>
+                  <span class="option-tile-desc">Ideal para roupas</span>
+                </button>
+                <button type="button" class="option-tile ${s.photo_aspect === '4 / 3' ? 'active' : ''}" onclick="App.previewSetting('photo_aspect', '4 / 3', true)">
+                  <span class="option-tile-icon">🖼️</span>
+                  <span class="option-tile-title">Paisagem (4:3)</span>
+                  <span class="option-tile-desc">Ótimo p/ chinelos</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Estilo dos Cantos -->
+            <div class="form-group">
+              <label class="form-label">3. Estilo dos Cantos (Cartões e Banner)</label>
+              <div class="option-tile-grid">
+                <button type="button" class="option-tile ${(s.card_radius || 'rounded') === 'rounded' ? 'active' : ''}" onclick="App.previewSetting('card_radius', 'rounded', true)">
+                  <span class="option-tile-icon">⚪</span>
+                  <span class="option-tile-title">Arredondado</span>
+                  <span class="option-tile-desc">Padrão Apple</span>
+                </button>
+                <button type="button" class="option-tile ${s.card_radius === 'soft' ? 'active' : ''}" onclick="App.previewSetting('card_radius', 'soft', true)">
+                  <span class="option-tile-icon">▢</span>
+                  <span class="option-tile-title">Suave</span>
+                  <span class="option-tile-desc">Bordas discretas</span>
+                </button>
+                <button type="button" class="option-tile ${s.card_radius === 'sharp' ? 'active' : ''}" onclick="App.previewSetting('card_radius', 'sharp', true)">
+                  <span class="option-tile-icon">⬛</span>
+                  <span class="option-tile-title">Reto Editorial</span>
+                  <span class="option-tile-desc">Visual revista</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Faixa de Avisos no Topo -->
+            <div class="p-4 bg-tertiary rounded-xl" style="border: 1px solid var(--separator);">
+              <label class="flex items-center justify-between cursor-pointer" style="margin-bottom: 10px;">
+                <div>
+                  <div class="text-subhead font-semibold">📢 Faixa de Avisos no Topo do Site</div>
+                  <div class="text-caption1 text-secondary">Exiba promoções, frete grátis ou novidades bem no topo.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  ${s.announcement_enabled ? 'checked' : ''}
+                  onchange="App.previewSetting('announcement_enabled', this.checked, true)"
+                  style="width: 22px; height: 22px; accent-color: var(--brand-accent); -webkit-appearance: checkbox; appearance: auto;"
+                />
+              </label>
+
+              ${s.announcement_enabled ? `
+                <div class="form-group" style="margin-bottom: 10px;">
+                  <input
+                    type="text"
+                    class="form-input"
+                    placeholder="Ex: ✨ Frete grátis acima de R$ 150 • Peça no WhatsApp!"
+                    value="${escapeHtml(s.announcement_text || '')}"
+                    oninput="App.previewSetting('announcement_text', this.value)"
+                  />
+                </div>
+                <div class="flex gap-2 flex-wrap">
+                  <button type="button" class="hig-btn hig-btn-sm ${(s.announcement_bg || 'accent') === 'accent' ? 'hig-btn-primary' : 'hig-btn-ghost'}" onclick="App.previewSetting('announcement_bg', 'accent', true)">
+                    Cor da Loja
+                  </button>
+                  <button type="button" class="hig-btn hig-btn-sm ${s.announcement_bg === 'dark' ? 'hig-btn-primary' : 'hig-btn-ghost'}" onclick="App.previewSetting('announcement_bg', 'dark', true)">
+                    Preto Elegante
+                  </button>
+                  <button type="button" class="hig-btn hig-btn-sm ${s.announcement_bg === 'green' ? 'hig-btn-primary' : 'hig-btn-ghost'}" onclick="App.previewSetting('announcement_bg', 'green', true)">
+                    Verde Destaque
+                  </button>
+                </div>
               ` : ''}
             </div>
-            <input type="hidden" id="pers-logo-url" value="${escapeHtml(s.logo_url || '')}" />
-          </div>
 
-          <div class="form-group">
-            <label class="form-label" for="pers-hero-badge">Selo de Destaque no Topo</label>
-            <input type="text" id="pers-hero-badge" class="form-input" value="${escapeHtml(s.hero_badge || 'Coleção Exclusiva • Atendimento Rápido')}" />
-          </div>
+            <!-- Ligar/Desligar Seções e Comportamentos -->
+            <div>
+              <label class="form-label">4. Mostrar ou Ocultar Partes do Site</label>
 
-          <div class="form-group">
-            <label class="form-label" for="pers-hero-title">Frase Principal de Boas-Vindas</label>
-            <input type="text" id="pers-hero-title" class="form-input" value="${escapeHtml(s.hero_title || 'Estilo e conforto no seu passo.')}" />
-          </div>
+              <label class="toggle-switch-row">
+                <div>
+                  <div class="text-subhead font-semibold">Mostrar Banner / Capa de Boas-Vindas</div>
+                  <div class="text-caption1 text-secondary">Desative se quiser ir direto para os produtos</div>
+                </div>
+                <input type="checkbox" ${s.show_hero !== false ? 'checked' : ''} onchange="App.previewSetting('show_hero', this.checked, true)" />
+              </label>
 
-          <div class="form-group">
-            <label class="form-label" for="pers-hero-desc">Texto Explicativo da Vitrine</label>
-            <textarea id="pers-hero-desc" class="form-textarea" rows="2">${escapeHtml(s.hero_description || '')}</textarea>
-          </div>
+              <label class="toggle-switch-row">
+                <div>
+                  <div class="text-subhead font-semibold">Mostrar Faixa de Benefícios (WhatsApp, Entrega, LGPD)</div>
+                  <div class="text-caption1 text-secondary">Barra de vantagens logo abaixo da capa</div>
+                </div>
+                <input type="checkbox" ${s.show_benefits_bar !== false ? 'checked' : ''} onchange="App.previewSetting('show_benefits_bar', this.checked, true)" />
+              </label>
 
-          <!-- Seleção de Cor com Botões Visuais -->
-          <div class="form-group">
-            <label class="form-label">Cor Principal do Site (Toque para escolher)</label>
-            <div class="color-swatch-grid">
-              ${COLOR_THEMES.map(c => `
-                <button
-                  type="button"
-                  class="color-swatch-btn ${(s.accent_color || '#007AFF').toLowerCase() === c.hex.toLowerCase() ? 'active' : ''}"
-                  onclick="App.selectColorSwatch('${c.hex}')"
-                  data-swatch-hex="${c.hex}"
-                >
-                  <span class="swatch-dot" style="background: ${c.hex};"></span>
-                  <span>${c.name}</span>
-                </button>
+              <label class="toggle-switch-row">
+                <div>
+                  <div class="text-subhead font-semibold">Mostrar Atalhos Circulares de Departamentos</div>
+                  <div class="text-caption1 text-secondary">Círculos "Navegue por Departamento" acima da vitrine</div>
+                </div>
+                <input type="checkbox" ${s.show_category_circles !== false ? 'checked' : ''} onchange="App.previewSetting('show_category_circles', this.checked, true)" />
+              </label>
+
+              <label class="toggle-switch-row">
+                <div>
+                  <div class="text-subhead font-semibold">Mostrar Barra de Busca</div>
+                  <div class="text-caption1 text-secondary">Permite ao cliente pesquisar o nome do produto</div>
+                </div>
+                <input type="checkbox" ${s.show_search !== false ? 'checked' : ''} onchange="App.previewSetting('show_search', this.checked, true)" />
+              </label>
+
+              <label class="toggle-switch-row">
+                <div>
+                  <div class="text-subhead font-semibold">Mostrar Botões de Categorias</div>
+                  <div class="text-caption1 text-secondary">Filtro rápido entre categorias da loja</div>
+                </div>
+                <input type="checkbox" ${s.show_category_bar !== false ? 'checked' : ''} onchange="App.previewSetting('show_category_bar', this.checked, true)" />
+              </label>
+
+              <label class="toggle-switch-row">
+                <div>
+                  <div class="text-subhead font-semibold">Mostrar Rodapé no Final da Página</div>
+                  <div class="text-caption1 text-secondary">Nome da loja e botão de privacidade LGPD no fim da página</div>
+                </div>
+                <input type="checkbox" ${s.show_footer !== false ? 'checked' : ''} onchange="App.previewSetting('show_footer', this.checked, true)" />
+              </label>
+
+              <label class="toggle-switch-row">
+                <div>
+                  <div class="text-subhead font-semibold">Mostrar Preços na Vitrine</div>
+                  <div class="text-caption1 text-secondary">Se desmarcar, os produtos ficam "sob consulta"</div>
+                </div>
+                <input type="checkbox" ${s.show_prices !== false ? 'checked' : ''} onchange="App.previewSetting('show_prices', this.checked, true)" />
+              </label>
+
+              <label class="toggle-switch-row">
+                <div>
+                  <div class="text-subhead font-semibold">Permitir Sacola com Vários Itens</div>
+                  <div class="text-caption1 text-secondary">O cliente pode escolher mais de 1 peça no mesmo pedido</div>
+                </div>
+                <input type="checkbox" ${s.allow_multiple_items !== false ? 'checked' : ''} onchange="App.previewSetting('allow_multiple_items', this.checked, true)" />
+              </label>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- SUB-ABA 4: CATEGORIAS PERSONALIZÁVEIS -->
+        ${sub === 'categorias' ? `
+          <div class="flex flex-col gap-3">
+            <p class="text-footnote text-secondary">
+              Renomeie as categorias atuais, troque os ícones ou crie novas categorias (ex: Bonés, Bolsas, Acessórios, Promoções).
+            </p>
+
+            <!-- Lista de categorias existentes -->
+            <div>
+              ${categories.map((cat, idx) => `
+                <div class="category-edit-row">
+                  <div class="grid" style="grid-template-columns: 74px 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+                    <div>
+                      <label class="form-label" style="font-size: 11px;">Ícone</label>
+                      <input
+                        type="text"
+                        class="form-input text-center"
+                        value="${escapeHtml(cat.icon || '🏷️')}"
+                        onchange="App.updateCategoryField(${idx}, 'icon', this.value)"
+                      />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size: 11px;">Nome da Categoria</label>
+                      <input
+                        type="text"
+                        class="form-input"
+                        value="${escapeHtml(cat.name)}"
+                        onchange="App.updateCategoryField(${idx}, 'name', this.value)"
+                      />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size: 11px;">Tipo de Medida</label>
+                      <input
+                        type="text"
+                        class="form-input"
+                        placeholder="Ex: Tamanho / Numeração"
+                        value="${escapeHtml(cat.sizeLabel || 'Tamanho')}"
+                        onchange="App.updateCategoryField(${idx}, 'sizeLabel', this.value)"
+                      />
+                    </div>
+                  </div>
+                  <div class="flex items-end gap-2">
+                    <div style="flex: 1;">
+                      <label class="form-label" style="font-size: 11px;">Tamanhos Padrão (separados por vírgula)</label>
+                      <input
+                        type="text"
+                        class="form-input"
+                        value="${escapeHtml((cat.defaultSizes || []).join(', '))}"
+                        onchange="App.updateCategorySizes(${idx}, this.value)"
+                      />
+                    </div>
+                    ${categories.length > 1 ? `
+                      <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.deleteCategory(${idx})" title="Remover categoria">
+                        Apagar
+                      </button>
+                    ` : ''}
+                  </div>
+                </div>
               `).join('')}
             </div>
-            <input type="hidden" id="pers-accent-color" value="${escapeHtml(s.accent_color || '#007AFF')}" />
+
+            <!-- Adicionar Nova Categoria -->
+            <div class="p-4 bg-tertiary rounded-xl" style="border: 1px dashed var(--separator-opaque);">
+              <div class="text-subhead font-semibold" style="margin-bottom: 10px;">➕ Criar Nova Categoria</div>
+              <div class="grid" style="grid-template-columns: 74px 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+                <div>
+                  <label class="form-label" style="font-size: 11px;">Ícone</label>
+                  <input type="text" id="new-cat-icon" class="form-input text-center" value="🧢" />
+                </div>
+                <div>
+                  <label class="form-label" style="font-size: 11px;">Nome *</label>
+                  <input type="text" id="new-cat-name" class="form-input" placeholder="Ex: Bonés ou Bolsas" />
+                </div>
+                <div>
+                  <label class="form-label" style="font-size: 11px;">Medida</label>
+                  <input type="text" id="new-cat-sizelabel" class="form-input" placeholder="Ex: Tamanho" value="Tamanho" />
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom: 8px;">
+                <label class="form-label" style="font-size: 11px;">Tamanhos Padrão (separados por vírgula)</label>
+                <input type="text" id="new-cat-sizes" class="form-input" value="Único" placeholder="Ex: Único ou P, M, G" />
+              </div>
+              <div style="margin-bottom: 12px;">
+                <span class="text-caption2 text-secondary">Toque para escolher um ícone rápido:</span>
+                <div class="emoji-picker-strip">
+                  ${CATEGORY_EMOJIS.map(em => `
+                    <button type="button" class="emoji-btn" onclick="App.pickNewCategoryEmoji('${em}')">${em}</button>
+                  `).join('')}
+                </div>
+              </div>
+              <button type="button" class="hig-btn hig-btn-secondary hig-btn-sm w-full" onclick="App.addNewCategory()">
+                + Adicionar Categoria à Loja
+              </button>
+            </div>
           </div>
+        ` : ''}
 
-          <!-- Opções de Comportamento da Vitrine -->
-          <div class="p-4 bg-tertiary rounded-xl" style="margin-bottom: var(--space-4); border: 1px solid var(--separator);">
-            <div class="text-subhead font-semibold" style="margin-bottom: 10px;">Opções de Funcionamento da Vitrine</div>
-
-            <label class="flex items-center gap-3 cursor-pointer" style="margin-bottom: 10px;">
-              <input
-                type="checkbox"
-                id="pers-show-prices"
-                ${s.show_prices ? 'checked' : ''}
-                style="width: 22px; height: 22px; accent-color: var(--brand-accent); -webkit-appearance: checkbox; appearance: auto;"
-              />
-              <span class="text-subhead">Mostrar preços dos produtos na vitrine</span>
-            </label>
-
-            <label class="flex items-center gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                id="pers-multiple-items"
-                ${s.allow_multiple_items ? 'checked' : ''}
-                style="width: 22px; height: 22px; accent-color: var(--brand-accent); -webkit-appearance: checkbox; appearance: auto;"
-              />
-              <span class="text-subhead">Permitir que o comprador escolha mais de 1 produto no mesmo pedido</span>
-            </label>
-          </div>
-
-          <button type="submit" class="hig-btn hig-btn-primary w-full">
-            ✨ Salvar Personalização da Loja
+        <!-- Botão Global de Salvar -->
+        <div style="margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--separator);">
+          <button type="button" class="hig-btn hig-btn-primary w-full" onclick="App.handleSavePersonalization()">
+            ✨ Salvar Todas as Alterações de Aparência e Estrutura
           </button>
-        </form>
+        </div>
       </div>
     `;
   }
@@ -1241,7 +1969,10 @@ service cloud.firestore {
       state.editingProduct.category = newCat;
     }
 
-    state.formSizes = [...(SIZE_PRESETS[newCat] || SIZE_PRESETS.chinelos)];
+    const catMeta = getCategoryMeta(newCat);
+    state.formSizes = Array.isArray(catMeta.defaultSizes) && catMeta.defaultSizes.length > 0
+      ? [...catMeta.defaultSizes]
+      : ['P', 'M', 'G'];
     renderAdminDashboard();
   }
 
@@ -1356,7 +2087,8 @@ service cloud.firestore {
 
       state.editingProduct = null;
       state.formImages = [];
-      state.formSizes = [...SIZE_PRESETS.chinelos];
+      const firstCat = getCategories()[0];
+      state.formSizes = [...(firstCat.defaultSizes || ['P', 'M', 'G'])];
       state.products = await window.SupabaseService.getProducts();
       renderCatalog();
       renderAdminDashboard();
@@ -1371,16 +2103,18 @@ service cloud.firestore {
     if (!prod) return;
     state.editingProduct = JSON.parse(JSON.stringify(prod));
     state.formImages = Array.isArray(prod.images) ? [...prod.images] : [];
+    const catMeta = getCategoryMeta(prod.category);
     state.formSizes = Array.isArray(prod.sizes) && prod.sizes.length > 0
       ? [...prod.sizes]
-      : [...(SIZE_PRESETS[prod.category] || SIZE_PRESETS.chinelos)];
+      : [...(catMeta.defaultSizes || ['P', 'M', 'G'])];
     renderAdminDashboard();
   }
 
   function cancelEditProduct() {
     state.editingProduct = null;
     state.formImages = [];
-    state.formSizes = [...SIZE_PRESETS.chinelos];
+    const firstCat = getCategories()[0];
+    state.formSizes = [...(firstCat.defaultSizes || ['P', 'M', 'G'])];
     renderAdminDashboard();
   }
 
@@ -1435,14 +2169,23 @@ service cloud.firestore {
   }
 
   /**
-   * Salvar Personalização da Loja (Aba 3)
+   * ==========================================================================
+   * EDITOR VISUAL DE APARÊNCIA, ESTRUTURA & CATEGORIAS (ABA 3 - COM PRÉVIA AO VIVO)
+   * ==========================================================================
    */
-  function selectColorSwatch(hex) {
-    const input = document.getElementById('pers-accent-color');
-    if (input) input.value = hex;
-    document.querySelectorAll('[data-swatch-hex]').forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-swatch-hex').toLowerCase() === hex.toLowerCase());
-    });
+  function switchPersonalizeSubTab(subTab) {
+    state.personalizeSubTab = subTab;
+    renderAdminDashboard();
+  }
+
+  function previewSetting(key, value, rerenderPanel = false) {
+    state.settings[key] = value;
+    applyThemeAndBranding();
+    renderCatalog();
+    renderBagBar();
+    if (rerenderPanel) {
+      renderAdminDashboard();
+    }
   }
 
   async function handleLogoUpload(event) {
@@ -1451,10 +2194,9 @@ service cloud.firestore {
     try {
       const dataUrl = await compressImageFile(file, 300, 0.85);
       state.settings.logo_url = dataUrl;
-      const logoInput = document.getElementById('pers-logo-url');
-      if (logoInput) logoInput.value = dataUrl;
       applyThemeAndBranding();
-      showToast('Logo carregada! Clique em Salvar Personalização para confirmar.');
+      renderAdminDashboard();
+      showToast('Logo aplicada na prévia! Clique em "Salvar Todas as Alterações".');
     } catch (err) {
       showToast('Erro ao carregar imagem da logo.');
     }
@@ -1462,25 +2204,141 @@ service cloud.firestore {
 
   function clearLogo() {
     state.settings.logo_url = '';
-    const logoInput = document.getElementById('pers-logo-url');
-    if (logoInput) logoInput.value = '';
     applyThemeAndBranding();
     renderAdminDashboard();
+    showToast('Logo removida.');
+  }
+
+  async function handleHeroCoverUpload(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 1100, 0.78);
+      state.settings.hero_bg_image = dataUrl;
+      applyThemeAndBranding();
+      renderAdminDashboard();
+      showToast('Foto de capa aplicada! Clique em "Salvar Todas as Alterações" para fixar.');
+    } catch (err) {
+      showToast('Erro ao carregar foto de capa.');
+    }
+  }
+
+  function clearHeroCover() {
+    state.settings.hero_bg_image = '';
+    applyThemeAndBranding();
+    renderAdminDashboard();
+    showToast('Foto de capa removida.');
+  }
+
+  function updateCategoryField(idx, field, val) {
+    const cats = [...getCategories()];
+    if (!cats[idx]) return;
+    cats[idx] = { ...cats[idx], [field]: val.trim() || cats[idx][field] };
+    state.settings.categories = cats;
+    applyThemeAndBranding();
+    renderCatalog();
+  }
+
+  function updateCategorySizes(idx, rawSizes) {
+    const cats = [...getCategories()];
+    if (!cats[idx]) return;
+    const parsed = rawSizes.split(',').map(s => s.trim()).filter(Boolean);
+    cats[idx] = { ...cats[idx], defaultSizes: parsed.length > 0 ? parsed : ['Único'] };
+    state.settings.categories = cats;
+  }
+
+  function pickNewCategoryEmoji(emoji) {
+    const el = document.getElementById('new-cat-icon');
+    if (el) el.value = emoji;
+  }
+
+  function addNewCategory() {
+    const icon = (document.getElementById('new-cat-icon')?.value || '🏷️').trim();
+    const name = (document.getElementById('new-cat-name')?.value || '').trim();
+    const sizeLabel = (document.getElementById('new-cat-sizelabel')?.value || 'Tamanho').trim();
+    const sizesRaw = document.getElementById('new-cat-sizes')?.value || 'Único';
+
+    if (!name) {
+      showToast('Digite um nome para a nova categoria.');
+      return;
+    }
+
+    const slug = name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || `cat-${Date.now()}`;
+
+    const cats = [...getCategories()];
+    const uniqueId = cats.some(c => c.id === slug) ? `${slug}-${Date.now().toString().slice(-3)}` : slug;
+    const defaultSizes = sizesRaw.split(',').map(s => s.trim()).filter(Boolean);
+
+    cats.push({
+      id: uniqueId,
+      name,
+      icon: icon || '🏷️',
+      sizeLabel: sizeLabel || 'Tamanho',
+      defaultSizes: defaultSizes.length > 0 ? defaultSizes : ['Único']
+    });
+
+    state.settings.categories = cats;
+    applyThemeAndBranding();
+    renderCatalog();
+    renderAdminDashboard();
+    showToast(`Categoria "${name}" criada! Clique em "Salvar Todas as Alterações" para gravar.`);
+  }
+
+  function deleteCategory(idx) {
+    const cats = [...getCategories()];
+    if (cats.length <= 1) {
+      showToast('A loja precisa ter pelo menos 1 categoria.');
+      return;
+    }
+    const removed = cats[idx];
+    if (!confirm(`Remover a categoria "${removed.name}"?`)) return;
+    cats.splice(idx, 1);
+    state.settings.categories = cats;
+    applyThemeAndBranding();
+    renderCatalog();
+    renderAdminDashboard();
+    showToast(`Categoria "${removed.name}" removida.`);
+  }
+
+  async function resetAppearanceDefaults() {
+    if (!confirm('Deseja restaurar as cores, layout, fontes e aparência para o padrão inicial Apple HIG? (Seu WhatsApp e seus produtos cadastrados serão mantidos!)')) {
+      return;
+    }
+    const defaults = window.SupabaseService.getDefaultSettings();
+    const preserved = {
+      ...defaults,
+      store_name: state.settings.store_name,
+      store_subtitle: state.settings.store_subtitle,
+      whatsapp_number: state.settings.whatsapp_number,
+      whatsapp_greeting: state.settings.whatsapp_greeting,
+      instagram_url: state.settings.instagram_url,
+      store_hours: state.settings.store_hours,
+      store_city: state.settings.store_city,
+      dpo_contact: state.settings.dpo_contact
+    };
+    try {
+      state.settings = await window.SupabaseService.updateSettings(preserved);
+      applyThemeAndBranding();
+      renderCatalog();
+      renderBagBar();
+      renderAdminDashboard();
+      showToast('Aparência e estrutura restauradas para o padrão Apple HIG!');
+    } catch (err) {
+      showToast(err.message || 'Erro ao restaurar padrão.');
+    }
   }
 
   async function handleSavePersonalization(event) {
-    event.preventDefault();
+    if (event && event.preventDefault) event.preventDefault();
+
     const updated = {
       ...state.settings,
-      store_name: document.getElementById('pers-store-name').value.trim() || 'Vitrine Premium',
-      store_subtitle: document.getElementById('pers-store-sub').value.trim(),
-      logo_url: document.getElementById('pers-logo-url').value.trim(),
-      hero_badge: document.getElementById('pers-hero-badge').value.trim(),
-      hero_title: document.getElementById('pers-hero-title').value.trim(),
-      hero_description: document.getElementById('pers-hero-desc').value.trim(),
-      accent_color: document.getElementById('pers-accent-color').value.trim() || '#007AFF',
-      show_prices: document.getElementById('pers-show-prices').checked,
-      allow_multiple_items: document.getElementById('pers-multiple-items').checked
+      store_name: (state.settings.store_name || 'Vitrine Premium').trim() || 'Vitrine Premium'
     };
 
     try {
@@ -1488,7 +2346,7 @@ service cloud.firestore {
       applyThemeAndBranding();
       renderCatalog();
       renderBagBar();
-      showToast('Personalização do site salva e aplicada!');
+      showToast('✨ Aparência e estrutura do site salvas e sincronizadas na nuvem!');
     } catch (err) {
       showToast(err.message || 'Erro ao salvar personalização.');
     }
@@ -1793,9 +2651,18 @@ service cloud.firestore {
     handleDeleteProduct,
     handleSaveWhatsappSettings,
     testWhatsappConnection,
-    selectColorSwatch,
+    switchPersonalizeSubTab,
+    previewSetting,
     handleLogoUpload,
     clearLogo,
+    handleHeroCoverUpload,
+    clearHeroCover,
+    updateCategoryField,
+    updateCategorySizes,
+    pickNewCategoryEmoji,
+    addNewCategory,
+    deleteCategory,
+    resetAppearanceDefaults,
     handleSavePersonalization,
     handleUpdateAdminPin,
     handleSaveFirebaseConfig,

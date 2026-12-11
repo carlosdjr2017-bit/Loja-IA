@@ -24,24 +24,64 @@ const SupabaseService = (() => {
     apiKey: 'AIzaSyCrFteCZ4kNTqiDVZq52KF72GG08P-drOo'
   };
 
+  const DEFAULT_CATEGORIES = [
+    {
+      id: 'chinelos',
+      name: 'Chinelos',
+      icon: '🩴',
+      sizeLabel: 'Numeração',
+      defaultSizes: ['33/34', '35/36', '37/38', '39/40', '41/42', '43/44']
+    },
+    {
+      id: 'roupas',
+      name: 'Roupas',
+      icon: '👕',
+      sizeLabel: 'Tamanho',
+      defaultSizes: ['PP', 'P', 'M', 'G', 'GG', 'XG']
+    }
+  ];
+
   const DEFAULT_SETTINGS = {
     id: 'default',
     store_name: 'Vitrine Premium',
-    store_subtitle: 'Chinelos & Roupas Exclusivas',
+    store_subtitle: 'Moda dos pés à cabeça • Chinelos & Roupas',
     logo_url: '',
-    hero_badge: 'Coleção Exclusiva • Atendimento Rápido',
-    hero_title: 'Estilo e conforto no seu passo.',
-    hero_description: 'Escolha suas peças favoritas na vitrine, selecione sua numeração ou tamanho e confirme tudo direto pelo WhatsApp.',
+    hero_badge: 'NOVA COLEÇÃO • MODA DOS PÉS À CABEÇA',
+    hero_title: 'Estilo dos pés à cabeça, confirmado no WhatsApp.',
+    hero_description: 'Explore nossa vitrine de chinelos e roupas, escolha sua numeração ou tamanho e finalize seu pedido com atendimento rápido direto pelo WhatsApp.',
+    hero_bg_image: '',
+    hero_align: 'left',
     whatsapp_number: '',
     whatsapp_greeting: 'Olá! Vi a vitrine online e gostaria de confirmar meu pedido:',
     instagram_url: '',
     store_hours: 'Seg a Sáb • 09h às 19h',
     store_city: 'Atendimento e entrega rápida',
-    accent_color: '#007AFF',
+    accent_color: '#D90429',
+    theme_mode: 'light',        // 'auto' | 'light' | 'dark'
+    bg_tint: 'minimal',         // 'default' | 'warm' | 'cool' | 'rose' | 'minimal'
+    font_style: 'apple',        // 'apple' | 'editorial' | 'rounded'
+    glass_intensity: 'medium',  // 'low' | 'medium' | 'high'
+    grid_columns: '4',          // 'auto' | '2' | '3' | '4' | 'list'
+    photo_aspect: '3 / 4',      // '1 / 1' | '3 / 4' | '4 / 3'
+    card_radius: 'soft',        // 'rounded' | 'soft' | 'sharp'
+    announcement_enabled: true,
+    announcement_text: '🔥 MODA DOS PÉS À CABEÇA • ESCOLHA NA VITRINE E CONFIRME SEU PEDIDO DIRETO NO WHATSAPP',
+    announcement_bg: 'dark',    // 'accent' | 'dark' | 'green'
+    show_hero: true,
+    show_benefits_bar: true,
+    show_category_circles: true,
+    show_search: true,
+    show_category_bar: true,
+    show_footer: true,
     show_prices: true,
     allow_multiple_items: true,
+    categories: DEFAULT_CATEGORIES,
     dpo_contact: 'privacidade@loja.com.br'
   };
+
+  function getDefaultSettings() {
+    return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  }
 
   /**
    * Inicializa conexões salvas (Firebase ou Supabase) descriptografando com AES-256-GCM
@@ -273,6 +313,14 @@ const SupabaseService = (() => {
   // OPERAÇÕES DE DADOS UNIFICADAS (FIREBASE -> SUPABASE -> COFRE LOCAL AES-256)
   // ==========================================================================
 
+  function normalizeSettings(raw) {
+    const merged = { ...getDefaultSettings(), ...(raw || {}) };
+    if (!Array.isArray(merged.categories) || merged.categories.length === 0) {
+      merged.categories = JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
+    }
+    return merged;
+  }
+
   async function getSettings() {
     // 1. Tenta Firebase Firestore se conectado
     if (isFirebaseConnected()) {
@@ -282,7 +330,7 @@ const SupabaseService = (() => {
           const doc = await res.json();
           const parsed = fromFirestoreDoc(doc);
           if (parsed) {
-            const merged = { ...DEFAULT_SETTINGS, ...parsed };
+            const merged = normalizeSettings(parsed);
             await window.CryptoEngine.setSecureStorage(LOCAL_SETTINGS_KEY, merged);
             return merged;
           }
@@ -302,7 +350,7 @@ const SupabaseService = (() => {
           .maybeSingle();
 
         if (!error && data) {
-          const merged = { ...DEFAULT_SETTINGS, ...data };
+          const merged = normalizeSettings(data);
           await window.CryptoEngine.setSecureStorage(LOCAL_SETTINGS_KEY, merged);
           return merged;
         }
@@ -311,26 +359,28 @@ const SupabaseService = (() => {
       }
     }
 
-    const local = await window.CryptoEngine.getSecureStorage(LOCAL_SETTINGS_KEY, DEFAULT_SETTINGS);
-    return { ...DEFAULT_SETTINGS, ...local };
+    const local = await window.CryptoEngine.getSecureStorage(LOCAL_SETTINGS_KEY, getDefaultSettings());
+    return normalizeSettings(local);
   }
 
   async function updateSettings(newSettings) {
-    const merged = {
-      ...DEFAULT_SETTINGS,
+    const merged = normalizeSettings({
       ...newSettings,
       id: 'default',
       updated_at: new Date().toISOString()
-    };
+    });
 
     await window.CryptoEngine.setSecureStorage(LOCAL_SETTINGS_KEY, merged);
 
     if (isFirebaseConnected()) {
-      await fetch(`${getFirestoreBaseUrl()}/store_settings/default?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
+      const res = await fetch(`${getFirestoreBaseUrl()}/store_settings/default?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(toFirestoreDoc(merged))
       });
+      if (!res.ok) {
+        console.warn('[Firebase] Aviso ao gravar store_settings:', res.status);
+      }
     }
 
     if (isConnected()) {
@@ -387,7 +437,7 @@ const SupabaseService = (() => {
     const normalizedProduct = {
       id: productData.id || crypto.randomUUID(),
       name: window.CryptoEngine.sanitizeInput(productData.name),
-      category: productData.category === 'roupas' ? 'roupas' : 'chinelos',
+      category: window.CryptoEngine.sanitizeInput(productData.category || 'chinelos') || 'chinelos',
       description: window.CryptoEngine.sanitizeInput(productData.description || ''),
       price: productData.price !== null && productData.price !== '' && !isNaN(Number(productData.price))
         ? Number(productData.price)
@@ -479,6 +529,7 @@ const SupabaseService = (() => {
 
   return {
     init,
+    getDefaultSettings,
     isConnected,
     getCredentials,
     saveCredentials,

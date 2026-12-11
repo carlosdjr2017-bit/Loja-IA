@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="Vitrine Virtual de Chinelos e Roupas com Apple Liquid Glass, Criptografia de Ponta (AES-256-GCM), Conformidade LGPD e Pedido Direto no WhatsApp." />
+  <meta name="description" content="Vitrine Virtual de Chinelos e Roupas — Moda dos pés à cabeça com pedido rápido no WhatsApp, Criptografia AES-256-GCM e Conformidade LGPD." />
   <meta http-equiv="X-Content-Type-Options" content="nosniff" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>Vitrine Premium — Mostruário Oficial</title>
+  <title>Vitrine Premium — Moda dos pés à cabeça</title>
 
-  <!-- Apple HIG + Liquid Glass Design System -->
+  <!-- Apple HIG + Liquid Glass + Di Gaspi Retail Storefront Design System -->
   <link rel="stylesheet" href="css/design-tokens.css" />
   <link rel="stylesheet" href="css/app.css" />
 
@@ -18,125 +18,223 @@
 <body>
 
   <!-- ========================================================================
-       BARRA DE NAVEGAÇÃO LIQUID GLASS (COMPRADOR)
-       Minimiza suavemente ao rolar a página (toolbarMinimizationBehavior)
+       1. FAIXA PROMOCIONAL SUPERIOR (ESTILO DI GASPI)
        ======================================================================== -->
-  <header class="hig-navbar" role="banner">
-    <div class="hig-navbar-inner">
+  <div id="announcement-bar" class="announcement-bar announcement-dark" role="status" aria-live="polite">
+    <span id="announcement-text-display">🔥 MODA DOS PÉS À CABEÇA • ESCOLHA NA VITRINE E CONFIRME SEU PEDIDO DIRETO NO WHATSAPP</span>
+  </div>
+
+  <!-- ========================================================================
+       2. CABEÇALHO E-COMMERCE EM 2 NÍVEIS (DI GASPI + LIQUID GLASS)
+       Nível 1: Logo | Busca Central em Destaque | Atendimento, Sacola & Admin
+       Nível 2: Barra Horizontal de Departamentos / Categorias
+       ======================================================================== -->
+  <header class="hig-navbar dg-header" role="banner">
+    <div class="dg-header-main">
+      <!-- Marca / Logo -->
       <a href="#" class="brand-identity" aria-label="Início da Vitrine">
         <div class="brand-logo-badge" id="store-logo-badge">V</div>
         <div class="brand-titles">
           <span class="brand-name" id="store-name-display">Vitrine Premium</span>
-          <span class="brand-subtitle" id="store-subtitle-display">Chinelos &amp; Roupas Exclusivas</span>
+          <span class="brand-subtitle" id="store-subtitle-display">Moda dos pés à cabeça</span>
         </div>
       </a>
 
+      <!-- Barra de Busca Central (Destaque estilo Di Gaspi) -->
+      <div id="search-box-wrap" class="dg-search-box">
+        <input
+          type="search"
+          id="catalog-search-input"
+          placeholder="O que você procura? Ex: chinelo, camiseta, conjunto..."
+          aria-label="Buscar produtos na vitrine"
+        />
+        <span class="dg-search-btn" aria-hidden="true">🔍</span>
+      </div>
+
+      <!-- Ações Utilitárias (Atendimento, Sacola com Contador, Admin) -->
       <div class="navbar-actions">
-        <!-- Botão de atendimento direto para o comprador (exibido quando o lojista cadastra o WhatsApp) -->
         <a
           id="nav-whatsapp-direct"
           href="#"
           target="_blank"
           rel="noopener noreferrer"
-          class="hig-btn hig-btn-whatsapp hig-btn-sm hidden"
+          class="dg-icon-action dg-action-whatsapp hidden"
+          title="Falar no WhatsApp"
         >
-          <span>💬 Atendimento</span>
+          <span class="dg-action-icon">💬</span>
+          <span class="dg-action-label">WhatsApp</span>
         </a>
 
-        <!-- Acesso protegido por senha para o Administrador -->
         <button
           type="button"
-          class="hig-btn hig-btn-glass hig-btn-sm"
+          id="header-bag-btn"
+          class="dg-icon-action dg-bag-trigger"
+          onclick="App.openPreCheckinModal()"
+          title="Ver itens selecionados para o WhatsApp"
+        >
+          <span class="dg-action-icon">🛍️</span>
+          <span class="dg-action-label">Sacola</span>
+          <span id="header-bag-count" class="dg-bag-badge hidden">0</span>
+        </button>
+
+        <button
+          type="button"
+          class="dg-icon-action dg-admin-trigger"
           onclick="App.openAdminModal()"
           title="Acesso exclusivo do Administrador (Protegido por Senha)"
         >
-          <span>🔒 Admin</span>
+          <span class="dg-action-icon">🔒</span>
+          <span class="dg-action-label">Admin</span>
         </button>
       </div>
     </div>
-  </header>
 
-  <!-- ========================================================================
-       VITRINE DO COMPRADOR (EXPERIÊNCIA LIMPA E FOCADA NOS PRODUTOS)
-       ======================================================================== -->
-  <main class="main-container" role="main">
-
-    <!-- Apresentação da Loja -->
-    <section class="hero-banner" aria-label="Boas-vindas à vitrine">
-      <div>
-        <span class="hero-badge-pill" id="hero-badge-display">
-          ✨ Coleção Exclusiva • Atendimento Rápido
-        </span>
-        <h1 class="hero-title" id="hero-store-title">Estilo e conforto no seu passo.</h1>
-        <p class="hero-description" id="hero-store-desc">
-          Escolha suas peças favoritas na vitrine, selecione sua numeração ou tamanho e confirme tudo direto pelo WhatsApp.
-        </p>
-        <div class="store-info-pills" id="store-info-pills"></div>
-      </div>
-    </section>
-
-    <!-- Controles Liquid Glass: Filtro por Categoria (Chinelos / Roupas) e Busca -->
-    <section class="toolbar-filters" aria-label="Categorias da vitrine">
-      <div class="segmented-control" role="tablist" aria-label="Filtrar por categoria">
-        <button
-          type="button"
-          class="segment-btn active"
-          data-category-btn="todos"
-          onclick="App.setCategory('todos')"
-          role="tab"
-        >
+    <!-- Nível 2: Menu Horizontal de Departamentos (Dinâmico) -->
+    <nav id="toolbar-filters" class="dg-dept-nav" aria-label="Departamentos da loja">
+      <div id="category-segmented-control" class="dg-dept-list" role="tablist" aria-label="Filtrar por categoria">
+        <button type="button" class="dg-dept-link active" data-category-btn="todos" onclick="App.setCategory('todos')" role="tab">
           Todos os Produtos
         </button>
-        <button
-          type="button"
-          class="segment-btn"
-          data-category-btn="chinelos"
-          onclick="App.setCategory('chinelos')"
-          role="tab"
-        >
+        <button type="button" class="dg-dept-link" data-category-btn="chinelos" onclick="App.setCategory('chinelos')" role="tab">
           🩴 Chinelos
         </button>
-        <button
-          type="button"
-          class="segment-btn"
-          data-category-btn="roupas"
-          onclick="App.setCategory('roupas')"
-          role="tab"
-        >
+        <button type="button" class="dg-dept-link" data-category-btn="roupas" onclick="App.setCategory('roupas')" role="tab">
           👕 Roupas
         </button>
       </div>
+    </nav>
+  </header>
 
-      <div class="search-box">
-        <span class="search-icon" aria-hidden="true">🔍</span>
-        <input
-          type="search"
-          id="catalog-search-input"
-          placeholder="Buscar chinelo ou roupa..."
-          aria-label="Buscar produtos"
-        />
+  <!-- ========================================================================
+       3. BANNER DE CAMPANHA EDITORIAL (FULL-WIDTH ESTILO DI GASPI)
+       ======================================================================== -->
+  <section id="hero-banner" class="dg-hero-banner" aria-label="Destaque da coleção">
+    <div class="dg-hero-inner">
+      <div class="hero-content-wrap">
+        <span class="hero-badge-pill" id="hero-badge-display">
+          ✨ NOVA COLEÇÃO • MODA DOS PÉS À CABEÇA
+        </span>
+        <h1 class="hero-title" id="hero-store-title">Estilo dos pés à cabeça, confirmado no WhatsApp.</h1>
+        <p class="hero-description" id="hero-store-desc">
+          Explore nossa vitrine de chinelos e roupas, escolha sua numeração ou tamanho e finalize seu pedido com atendimento rápido direto pelo WhatsApp.
+        </p>
+
+        <div class="dg-hero-cta-row">
+          <a href="#vitrine-produtos" class="hig-btn hig-btn-primary dg-cta-hero">
+            Explorar Vitrine ↓
+          </a>
+          <div class="store-info-pills" id="store-info-pills"></div>
+        </div>
       </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       4. FAIXA DE BENEFÍCIOS & CONFIANÇA (ESTILO DI GASPI)
+       ======================================================================== -->
+  <section id="benefits-bar" class="dg-benefits-wrapper" aria-label="Vantagens da loja">
+    <div class="dg-benefits-grid">
+      <div class="dg-benefit-item">
+        <span class="dg-benefit-icon">💬</span>
+        <div>
+          <div class="dg-benefit-title">Pedido Fácil no WhatsApp</div>
+          <div class="dg-benefit-sub">Escolha aqui e confirme direto no chat</div>
+        </div>
+      </div>
+      <div class="dg-benefit-item">
+        <span class="dg-benefit-icon">🩴</span>
+        <div>
+          <div class="dg-benefit-title">Numeração &amp; Tamanho</div>
+          <div class="dg-benefit-sub">Reserve sua medida exata na vitrine</div>
+        </div>
+      </div>
+      <div class="dg-benefit-item">
+        <span class="dg-benefit-icon">🚚</span>
+        <div>
+          <div class="dg-benefit-title">Entrega Combinada</div>
+          <div class="dg-benefit-sub" id="benefit-city-text">Atendimento e entrega rápida</div>
+        </div>
+      </div>
+      <button type="button" class="dg-benefit-item dg-benefit-clickable" onclick="App.openLgpdModal()">
+        <span class="dg-benefit-icon">🛡️</span>
+        <div style="text-align: left;">
+          <div class="dg-benefit-title">LGPD &amp; Criptografia AES-256</div>
+          <div class="dg-benefit-sub">Dados protegidos de ponta a ponta</div>
+        </div>
+      </button>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       5. CONTEÚDO PRINCIPAL: CATEGORIAS CIRCULARES + VITRINE DE PRODUTOS
+       ======================================================================== -->
+  <main class="main-container" role="main">
+
+    <!-- Atalhos Circulares de Departamento ("Navegue por Categoria" - Estilo Di Gaspi) -->
+    <section id="category-circles-section" class="dg-circles-section" aria-label="Navegue por departamento">
+      <div class="dg-section-heading">
+        <div class="dg-section-title-group">
+          <span class="dg-accent-bar" aria-hidden="true"></span>
+          <h2 class="dg-section-title">Navegue por Departamento</h2>
+        </div>
+      </div>
+      <div id="category-circles-grid" class="dg-circles-grid"></div>
     </section>
 
-    <!-- Grade de Produtos da Vitrine -->
-    <section id="catalog-container" aria-live="polite"></section>
+    <!-- Cabeçalho da Prateleira de Produtos -->
+    <section id="vitrine-produtos" class="dg-shelf-section" aria-label="Vitrine de produtos">
+      <div class="dg-section-heading">
+        <div class="dg-section-title-group">
+          <span class="dg-accent-bar" aria-hidden="true"></span>
+          <h2 class="dg-section-title" id="shelf-heading-title">Vitrine em Destaque</h2>
+        </div>
+        <span class="dg-shelf-count" id="shelf-product-count"></span>
+      </div>
+
+      <!-- Grade de Produtos da Vitrine -->
+      <div id="catalog-container" aria-live="polite"></div>
+    </section>
 
   </main>
 
   <!-- ========================================================================
-       RODAPÉ COM PRIVACIDADE LGPD & ACESSO ADMINISTRATIVO
+       6. RODAPÉ INSTITUCIONAL ESCURO (ESTILO DI GASPI)
        ======================================================================== -->
-  <footer class="store-footer" role="contentinfo">
-    <div>
-      <strong id="footer-store-name">Vitrine Premium</strong> • Compra confirmada diretamente pelo WhatsApp.
+  <footer id="store-footer" class="dg-footer" role="contentinfo">
+    <div class="dg-footer-inner">
+      <div class="dg-footer-col">
+        <div class="dg-footer-brand" id="footer-store-name">Vitrine Premium</div>
+        <p class="dg-footer-text" id="footer-store-subtitle">Moda dos pés à cabeça • Chinelos &amp; Roupas Exclusivas.</p>
+        <div class="dg-footer-meta" id="footer-store-meta"></div>
+      </div>
+
+      <div class="dg-footer-col">
+        <div class="dg-footer-heading">Departamentos</div>
+        <div class="dg-footer-links-col" id="footer-categories-list"></div>
+      </div>
+
+      <div class="dg-footer-col">
+        <div class="dg-footer-heading">Atendimento &amp; Privacidade</div>
+        <div class="dg-footer-links-col">
+          <a id="footer-whatsapp-link" href="#" target="_blank" rel="noopener noreferrer" class="dg-footer-link hidden">
+            💬 Falar pelo WhatsApp
+          </a>
+          <a id="footer-instagram-link" href="#" target="_blank" rel="noopener noreferrer" class="dg-footer-link hidden">
+            📸 Nosso Instagram
+          </a>
+          <button type="button" class="dg-footer-link" onclick="App.openLgpdModal()">
+            🛡️ Central LGPD &amp; Criptografia AES-256
+          </button>
+          <button type="button" class="dg-footer-link" onclick="App.openAdminModal()">
+            🔒 Área do Administrador (Restrito)
+          </button>
+        </div>
+      </div>
     </div>
-    <div class="footer-links">
-      <button type="button" class="hig-btn hig-btn-glass hig-btn-sm" onclick="App.openLgpdModal()">
-        🛡️ Privacidade LGPD &amp; Criptografia AES-256
-      </button>
-      <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" onclick="App.openAdminModal()">
-        🔒 Área do Lojista (Admin)
-      </button>
+
+    <div class="dg-footer-bottom">
+      <span>Vitrine oficial com atendimento e confirmação via WhatsApp.</span>
+      <span>🔒 Protegido com AES-256-GCM • Conformidade LGPD (Lei nº 13.709/2018)</span>
     </div>
   </footer>
 
@@ -226,7 +324,6 @@
 
   <!-- ========================================================================
        MODAL RESTRITO DO ADMINISTRADOR (PROTEGIDO POR SENHA)
-       Cadastro de produtos, Gerenciador de WhatsApp e Personalização Intuitiva
        ======================================================================== -->
   <div id="admin-modal" class="hig-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
     <div class="hig-sheet hig-sheet-lg">
