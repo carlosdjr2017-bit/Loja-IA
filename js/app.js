@@ -27,7 +27,10 @@ const App = (() => {
       hero_title: 'Estilo e conforto no seu passo.',
       hero_description: 'Escolha suas peças favoritas na vitrine, selecione sua numeração ou tamanho e confirme tudo direto pelo WhatsApp.',
       hero_bg_image: '',
-      hero_align: 'left',
+      hero_align: 'center',
+      show_hero_sides: true,
+      hero_side_left: 'assets/hero-side-media.mp4',
+      hero_side_right: 'assets/hero-side-media.mp4',
       whatsapp_number: '',
       whatsapp_greeting: 'Olá! Vi a vitrine online e gostaria de confirmar meu pedido:',
       instagram_url: '',
@@ -197,6 +200,83 @@ const App = (() => {
     }
   }
 
+  function isVideoMedia(src) {
+    if (!src || typeof src !== 'string') return false;
+    const lower = src.trim().toLowerCase();
+    return (
+      lower.startsWith('data:video/') ||
+      /\.(mp4|webm|ogg|mov)(\?.*)?$/.test(lower)
+    );
+  }
+
+  function buildSideMediaTag(src, altText = 'Destaque animado da loja', isMini = false) {
+    if (!src || !src.trim()) return '';
+    const safeSrc = escapeHtml(src.trim());
+    const cls = isMini ? '' : 'dg-hero-side-asset';
+    if (isVideoMedia(src)) {
+      return `<video src="${safeSrc}" class="${cls}" autoplay loop muted playsinline disablepictureinpicture></video>`;
+    }
+    return `<img src="${safeSrc}" alt="${escapeHtml(altText)}" class="${cls}" loading="eager" />`;
+  }
+
+  function applyHeroSideMedia() {
+    const s = state.settings;
+    const grid = document.getElementById('hero-inner-grid');
+    const leftSlot = document.getElementById('hero-side-left');
+    const rightSlot = document.getElementById('hero-side-right');
+    if (!grid || !leftSlot || !rightSlot) return;
+
+    const enabled = s.show_hero_sides !== false;
+    const leftSrc = (s.hero_side_left || '').trim();
+    const rightSrc = (s.hero_side_right || '').trim();
+
+    if (!enabled || (!leftSrc && !rightSrc)) {
+      grid.classList.remove('has-side-media');
+      leftSlot.classList.add('hidden');
+      rightSlot.classList.add('hidden');
+      leftSlot.innerHTML = '';
+      rightSlot.innerHTML = '';
+      return;
+    }
+
+    grid.classList.add('has-side-media');
+
+    if (leftSrc) {
+      leftSlot.classList.remove('hidden');
+      if (leftSlot.getAttribute('data-current-src') !== leftSrc) {
+        leftSlot.setAttribute('data-current-src', leftSrc);
+        leftSlot.innerHTML = `<div class="dg-hero-side-frame">${buildSideMediaTag(leftSrc, 'Destaque esquerdo')}</div>`;
+      }
+    } else {
+      leftSlot.classList.add('hidden');
+      leftSlot.removeAttribute('data-current-src');
+      leftSlot.innerHTML = '';
+    }
+
+    if (rightSrc) {
+      rightSlot.classList.remove('hidden');
+      if (rightSlot.getAttribute('data-current-src') !== rightSrc) {
+        rightSlot.setAttribute('data-current-src', rightSrc);
+        rightSlot.innerHTML = `<div class="dg-hero-side-frame">${buildSideMediaTag(rightSrc, 'Destaque direito')}</div>`;
+      }
+    } else {
+      rightSlot.classList.add('hidden');
+      rightSlot.removeAttribute('data-current-src');
+      rightSlot.innerHTML = '';
+    }
+
+    // Garante reprodução contínua imediata (modo GIF) em todos os navegadores
+    grid.querySelectorAll('video').forEach(vid => {
+      vid.muted = true;
+      vid.loop = true;
+      vid.playsInline = true;
+      const playPromise = vid.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {});
+      }
+    });
+  }
+
   /**
    * Aplica TODAS as personalizações de aparência, tema, tipografia, vidro, capa e estrutura
    */
@@ -292,6 +372,9 @@ const App = (() => {
     if (heroDesc) {
       heroDesc.textContent = s.hero_description || 'Escolha suas peças favoritas na vitrine, selecione sua numeração ou tamanho e confirme tudo direto pelo WhatsApp.';
     }
+
+    // Mídias Laterais do Banner (GIF / Vídeo em loop / Imagem)
+    applyHeroSideMedia();
 
     // 6. Visibilidade da Barra de Categorias, Busca, Benefícios, Círculos e Rodapé
     const benefitsBar = document.getElementById('benefits-bar');
@@ -891,8 +974,131 @@ const App = (() => {
             Entrar no Painel
           </button>
         </form>
+
+        <div style="margin-top: var(--space-4);">
+          <button
+            type="button"
+            class="hig-btn hig-btn-ghost hig-btn-sm"
+            onclick="App.renderAdminResetScreen()"
+            style="font-size: 12px; color: var(--label-secondary);"
+          >
+            🔑 Esqueci minha senha / Redefinir
+          </button>
+        </div>
       </div>
     `;
+  }
+
+  function renderAdminResetScreen() {
+    const content = document.getElementById('admin-modal-body');
+    if (!content) return;
+
+    content.innerHTML = `
+      <div style="max-width: 420px; margin: var(--space-4) auto; text-align: center;">
+        <div class="empty-icon-circle" style="margin-bottom: var(--space-3);">🔑</div>
+        <h3 class="text-title2" style="margin-bottom: var(--space-2);">Redefinir Senha do Administrador</h3>
+        <p class="text-subhead text-secondary" style="margin-bottom: var(--space-5);">
+          Por segurança, digite o <strong>Project ID do seu Firebase</strong> (código secreto de recuperação do dono) e escolha sua nova senha.
+        </p>
+        <form onsubmit="App.handleConfirmAdminReset(event)" style="text-align: left;">
+          <div class="form-group">
+            <label class="form-label" for="reset-recovery-code">Código de Recuperação (Project ID do Firebase) *</label>
+            <input
+              type="text"
+              id="reset-recovery-code"
+              class="form-input"
+              placeholder="Ex: vitrine-loja-..."
+              required
+              autofocus
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reset-new-pass">Nova Senha de Administrador *</label>
+            <input
+              type="password"
+              id="reset-new-pass"
+              class="form-input"
+              placeholder="Mínimo de 4 dígitos ou letras"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reset-new-pass-confirm">Confirme a Nova Senha *</label>
+            <input
+              type="password"
+              id="reset-new-pass-confirm"
+              class="form-input"
+              placeholder="Repita a nova senha"
+              required
+            />
+          </div>
+          <label class="flex items-center gap-2 cursor-pointer" style="margin-bottom: var(--space-4); font-size: 13px; color: var(--label-secondary);">
+            <input type="checkbox" onchange="App.toggleAdminPasswordVisibility(['reset-new-pass', 'reset-new-pass-confirm'], this.checked)" style="width: 18px; height: 18px; -webkit-appearance: checkbox; appearance: auto;" />
+            <span>Mostrar nova senha</span>
+          </label>
+          <div id="admin-reset-error" class="hidden" style="color: var(--system-red); font-size: 13px; font-weight: 600; margin-bottom: var(--space-3); text-align: center;"></div>
+          <div class="flex gap-2">
+            <button type="button" class="hig-btn hig-btn-ghost" onclick="App.openAdminModal()">
+              Voltar
+            </button>
+            <button type="submit" class="hig-btn hig-btn-primary" style="flex: 1;">
+              ✅ Salvar Nova Senha e Entrar
+            </button>
+          </div>
+        </form>
+      </div>
+    `;
+  }
+
+  async function handleConfirmAdminReset(event) {
+    event.preventDefault();
+    const errEl = document.getElementById('admin-reset-error');
+    const code = (document.getElementById('reset-recovery-code')?.value || '').trim().toLowerCase();
+    const p1 = (document.getElementById('reset-new-pass')?.value || '').trim();
+    const p2 = (document.getElementById('reset-new-pass-confirm')?.value || '').trim();
+
+    const fbCreds = window.SupabaseService.getFirebaseCredentials();
+    const expectedCode = (fbCreds.projectId || 'vitrine-loja-fb269').trim().toLowerCase();
+
+    if (code !== expectedCode) {
+      if (errEl) {
+        errEl.textContent = '❌ Código de recuperação incorreto. Use o Project ID do seu Firebase.';
+        errEl.classList.remove('hidden');
+      }
+      return;
+    }
+
+    if (!p1 || p1.length < 4) {
+      if (errEl) {
+        errEl.textContent = 'A nova senha deve ter pelo menos 4 caracteres.';
+        errEl.classList.remove('hidden');
+      }
+      return;
+    }
+
+    if (p1 !== p2) {
+      if (errEl) {
+        errEl.textContent = 'As novas senhas digitadas não conferem.';
+        errEl.classList.remove('hidden');
+      }
+      return;
+    }
+
+    try {
+      const newHash = await window.CryptoEngine.sha256(p1);
+      localStorage.setItem(ADMIN_PIN_HASH_KEY, newHash);
+      state.settings.admin_pin_hash = newHash;
+      await window.SupabaseService.updateSettings(state.settings);
+      state.adminUnlocked = true;
+      showToast('✅ Senha redefinida e sincronizada com sucesso!');
+      renderAdminDashboard();
+    } catch (err) {
+      console.error('[AdminReset] Erro ao redefinir senha:', err);
+      if (errEl) {
+        errEl.textContent = 'Erro ao salvar a nova senha. Tente novamente.';
+        errEl.classList.remove('hidden');
+      }
+    }
   }
 
   async function verifyAdminPin(event) {
@@ -1417,6 +1623,92 @@ const App = (() => {
                   </button>
                 ` : ''}
               </div>
+            </div>
+
+            <!-- Mídias Laterais do Texto Principal (GIF / Vídeo em Loop / Imagem) -->
+            <div class="p-4 bg-tertiary rounded-xl" style="border: 1px solid var(--separator); margin-bottom: var(--space-4);">
+              <label class="flex items-center justify-between cursor-pointer" style="margin-bottom: 12px;">
+                <div>
+                  <div class="text-subhead font-semibold">🎬 GIF / Vídeo / Imagem nas Laterais do Texto Principal</div>
+                  <div class="text-caption1 text-secondary">Fica rodando continuamente em loop nas laterais da capa sem atrapalhar a leitura.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  ${s.show_hero_sides !== false ? 'checked' : ''}
+                  onchange="App.previewSetting('show_hero_sides', this.checked, true)"
+                  style="width: 22px; height: 22px; accent-color: var(--brand-accent); -webkit-appearance: checkbox; appearance: auto;"
+                />
+              </label>
+
+              ${s.show_hero_sides !== false ? `
+                <div class="side-media-admin-grid">
+                  <!-- Lado Esquerdo -->
+                  <div class="side-media-admin-box">
+                    <div class="text-footnote font-semibold">⬅️ Mídia da Lateral Esquerda</div>
+                    <div class="side-media-preview-mini">
+                      ${s.hero_side_left ? buildSideMediaTag(s.hero_side_left, 'Prévia esquerda', true) : '<span>Sem mídia selecionada</span>'}
+                    </div>
+                    <label class="hig-btn hig-btn-secondary hig-btn-sm cursor-pointer w-full">
+                      📁 Trocar (GIF, Vídeo ou Foto)
+                      <input type="file" accept="image/*,video/mp4,video/webm,video/quicktime" style="display: none;" onchange="App.handleHeroSideMediaUpload(event, 'left')" />
+                    </label>
+                    <input
+                      type="url"
+                      class="form-input"
+                      style="min-height: 36px; font-size: 12px;"
+                      placeholder="Ou cole o link de um GIF / Vídeo / Foto"
+                      value="${(s.hero_side_left || '').startsWith('data:') ? '' : escapeHtml(s.hero_side_left || '')}"
+                      onchange="App.previewSetting('hero_side_left', this.value.trim(), true)"
+                    />
+                    <div class="flex gap-1">
+                      <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" style="flex: 1;" onclick="App.mirrorHeroSideMedia('left')">
+                        Espelhar nos 2 lados
+                      </button>
+                      ${s.hero_side_left ? `
+                        <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.clearHeroSideMedia('left')">
+                          Remover
+                        </button>
+                      ` : ''}
+                    </div>
+                  </div>
+
+                  <!-- Lado Direito -->
+                  <div class="side-media-admin-box">
+                    <div class="text-footnote font-semibold">➡️ Mídia da Lateral Direita</div>
+                    <div class="side-media-preview-mini">
+                      ${s.hero_side_right ? buildSideMediaTag(s.hero_side_right, 'Prévia direita', true) : '<span>Sem mídia selecionada</span>'}
+                    </div>
+                    <label class="hig-btn hig-btn-secondary hig-btn-sm cursor-pointer w-full">
+                      📁 Trocar (GIF, Vídeo ou Foto)
+                      <input type="file" accept="image/*,video/mp4,video/webm,video/quicktime" style="display: none;" onchange="App.handleHeroSideMediaUpload(event, 'right')" />
+                    </label>
+                    <input
+                      type="url"
+                      class="form-input"
+                      style="min-height: 36px; font-size: 12px;"
+                      placeholder="Ou cole o link de um GIF / Vídeo / Foto"
+                      value="${(s.hero_side_right || '').startsWith('data:') ? '' : escapeHtml(s.hero_side_right || '')}"
+                      onchange="App.previewSetting('hero_side_right', this.value.trim(), true)"
+                    />
+                    <div class="flex gap-1">
+                      <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" style="flex: 1;" onclick="App.mirrorHeroSideMedia('right')">
+                        Espelhar nos 2 lados
+                      </button>
+                      ${s.hero_side_right ? `
+                        <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.clearHeroSideMedia('right')">
+                          Remover
+                        </button>
+                      ` : ''}
+                    </div>
+                  </div>
+                </div>
+
+                <div style="margin-top: 10px; display: flex; justify-content: flex-end;">
+                  <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" onclick="App.restoreDefaultHeroSideMedia()">
+                    ↺ Restaurar GIF Padrão da Loja
+                  </button>
+                </div>
+              ` : ''}
             </div>
 
             <!-- Alinhamento da Capa -->
@@ -2285,6 +2577,75 @@ service cloud.firestore {
     showToast('Foto de capa removida.');
   }
 
+  async function handleHeroSideMediaUpload(event, side) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    const fieldKey = side === 'right' ? 'hero_side_right' : 'hero_side_left';
+    const isVideo = file.type.startsWith('video/');
+    const isGif = file.type === 'image/gif';
+
+    try {
+      let resultSrc = '';
+
+      if (isVideo || isGif) {
+        // Preserva 100% da animação de GIFs e Vídeos MP4/WebM
+        if (file.size > 750 * 1024) {
+          showToast('Atenção: este GIF/vídeo tem mais de 750 KB. Para sincronizar na nuvem Firebase, prefira um arquivo menor ou cole o link (URL) abaixo.');
+        }
+        resultSrc = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = e => resolve(e.target.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      } else {
+        // Otimiza fotos estáticas (JPG/PNG/WebP) mantendo alta nitidez
+        resultSrc = await compressImageFile(file, 720, 0.84);
+      }
+
+      state.settings[fieldKey] = resultSrc;
+      state.settings.show_hero_sides = true;
+      applyThemeAndBranding();
+      renderAdminDashboard();
+      showToast(`Mídia da lateral ${side === 'right' ? 'direita' : 'esquerda'} atualizada! Clique em "Salvar Todas as Alterações".`);
+    } catch (err) {
+      console.error('[SideMedia] Erro ao carregar mídia:', err);
+      showToast('Erro ao carregar o arquivo selecionado.');
+    }
+  }
+
+  function clearHeroSideMedia(side) {
+    const fieldKey = side === 'right' ? 'hero_side_right' : 'hero_side_left';
+    state.settings[fieldKey] = '';
+    applyThemeAndBranding();
+    renderAdminDashboard();
+    showToast('Mídia lateral removida.');
+  }
+
+  function mirrorHeroSideMedia(sourceSide) {
+    const src = sourceSide === 'right' ? state.settings.hero_side_right : state.settings.hero_side_left;
+    if (!src) {
+      showToast('Adicione uma mídia primeiro para espelhar nos dois lados.');
+      return;
+    }
+    state.settings.hero_side_left = src;
+    state.settings.hero_side_right = src;
+    state.settings.show_hero_sides = true;
+    applyThemeAndBranding();
+    renderAdminDashboard();
+    showToast('Mesma mídia aplicada nos dois lados do banner!');
+  }
+
+  function restoreDefaultHeroSideMedia() {
+    state.settings.hero_side_left = 'assets/hero-side-media.mp4';
+    state.settings.hero_side_right = 'assets/hero-side-media.mp4';
+    state.settings.show_hero_sides = true;
+    applyThemeAndBranding();
+    renderAdminDashboard();
+    showToast('GIF/vídeo padrão restaurado nas duas laterais!');
+  }
+
   function updateCategoryField(idx, field, val) {
     const cats = [...getCategories()];
     if (!cats[idx]) return;
@@ -2699,6 +3060,8 @@ service cloud.firestore {
     handlePreCheckinSubmit,
     openAdminModal,
     toggleAdminPasswordVisibility,
+    renderAdminResetScreen,
+    handleConfirmAdminReset,
     handleCreateInitialPassword,
     verifyAdminPin,
     lockAdminSession,
@@ -2720,6 +3083,10 @@ service cloud.firestore {
     clearLogo,
     handleHeroCoverUpload,
     clearHeroCover,
+    handleHeroSideMediaUpload,
+    clearHeroSideMedia,
+    mirrorHeroSideMedia,
+    restoreDefaultHeroSideMedia,
     updateCategoryField,
     updateCategorySizes,
     pickNewCategoryEmoji,
