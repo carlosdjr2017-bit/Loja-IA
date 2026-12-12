@@ -1190,6 +1190,29 @@ const App = (() => {
       ${state.adminTab === 'personalizar' ? renderAdminPersonalizeTab() : ''}
       ${state.adminTab === 'seguranca' ? renderAdminSecurityAndCloudTab(supCreds) : ''}
     `;
+
+    if (state.adminTab === 'seguranca') {
+      refreshStorageDiagnostics();
+    }
+  }
+
+  async function refreshStorageDiagnostics() {
+    const box = document.getElementById('storage-diagnostics-box');
+    if (!box || !window.CryptoEngine || !window.CryptoEngine.getStorageStats) return;
+    try {
+      const stats = await window.CryptoEngine.getStorageStats();
+      const fmt = b => (b >= 1024 * 1024 ? `${(b / (1024 * 1024)).toFixed(2)} MB` : `${(b / 1024).toFixed(1)} KB`);
+      const settingsBytes = stats.idbSizes['hig_store_settings_enc'] || stats.lsSizes['hig_store_settings_enc'] || 0;
+      const productsBytes = stats.idbSizes['hig_catalog_products_enc'] || stats.lsSizes['hig_catalog_products_enc'] || 0;
+      box.innerHTML = `
+        <strong>Motor ativo:</strong> ${escapeHtml(stats.engine)}<br/>
+        • <strong>Configurações da loja:</strong> ${fmt(settingsBytes)}<br/>
+        • <strong>Catálogo de produtos:</strong> ${fmt(productsBytes)}<br/>
+        • <strong>Uso no localStorage:</strong> ${fmt(stats.lsTotalBytes)} (protegido contra limite de 5 MB)
+      `;
+    } catch {
+      box.textContent = 'Cofre criptografado ativo.';
+    }
   }
 
   /**
@@ -2293,6 +2316,13 @@ service cloud.firestore {
               <input type="file" accept=".json" style="display: none;" onchange="App.importEncryptedCatalog(event)" />
             </label>
           </div>
+
+          <hr style="border: none; border-top: 1px solid var(--separator); margin: var(--space-4) 0;" />
+
+          <h4 class="text-headline" style="margin-bottom: 4px;">📊 Armazenamento Local Criptografado</h4>
+          <div id="storage-diagnostics-box" class="p-3 bg-tertiary rounded-lg text-caption1 text-secondary" style="border: 1px solid var(--separator);">
+            Verificando cofre IndexedDB...
+          </div>
         </div>
       </div>
     `;
@@ -2759,11 +2789,18 @@ service cloud.firestore {
     };
 
     try {
-      state.settings = await window.SupabaseService.updateSettings(updated);
+      const saved = await window.SupabaseService.updateSettings(updated);
+      const hadHeavyMediaNote = Boolean(saved._cloudMediaNote);
+      delete saved._cloudMediaNote;
+      state.settings = saved;
       applyThemeAndBranding();
       renderCatalog();
       renderBagBar();
-      showToast('✨ Aparência e estrutura do site salvas e sincronizadas na nuvem!');
+      showToast(
+        hadHeavyMediaNote
+          ? '✅ Salvo! Configurações sincronizadas na nuvem e mídia pesada guardada no cofre de alta capacidade.'
+          : '✨ Aparência e estrutura do site salvas e sincronizadas na nuvem!'
+      );
     } catch (err) {
       showToast(err.message || 'Erro ao salvar personalização.');
     }
@@ -2960,8 +2997,8 @@ service cloud.firestore {
     showToast('Arquivo de portabilidade LGPD baixado.');
   }
 
-  function deleteMyPersonalData() {
-    localStorage.removeItem(SAVED_CHECKIN_USER_KEY);
+  async function deleteMyPersonalData() {
+    await window.CryptoEngine.removeSecureStorage(SAVED_CHECKIN_USER_KEY);
     localStorage.removeItem(LGPD_CONSENT_STATE_KEY);
     ['checkin-name', 'checkin-phone', 'checkin-address'].forEach(id => {
       const el = document.getElementById(id);

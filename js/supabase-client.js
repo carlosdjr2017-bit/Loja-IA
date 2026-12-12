@@ -172,7 +172,7 @@ const SupabaseService = (() => {
   async function saveFirebaseCredentials(projectId, apiKey) {
     if (!projectId || !apiKey) {
       firebaseConfig = { projectId: '', apiKey: '' };
-      localStorage.removeItem(FIREBASE_CONFIG_KEY);
+      await window.CryptoEngine.removeSecureStorage(FIREBASE_CONFIG_KEY);
       return { ok: true, mode: 'local' };
     }
 
@@ -258,7 +258,7 @@ const SupabaseService = (() => {
     if (!url || !anonKey) {
       supabaseClient = null;
       currentConfig = { url: '', anonKey: '' };
-      localStorage.removeItem(SUPABASE_CONFIG_KEY);
+      await window.CryptoEngine.removeSecureStorage(SUPABASE_CONFIG_KEY);
       return { ok: true, mode: 'local' };
     }
 
@@ -317,15 +317,60 @@ const SupabaseService = (() => {
   // OPERAÇÕES DE DADOS UNIFICADAS (FIREBASE -> SUPABASE -> COFRE LOCAL AES-256)
   // ==========================================================================
 
-  function normalizeSettings(raw) {
+  const SAME_AS_LEFT_TOKEN = '__SAME_AS_LEFT__';
+  const LOCAL_MEDIA_ONLY_TOKEN = '__LOCAL_IDB_MEDIA__';
+  const FIRESTORE_MAX_SAFE_BYTES = 920 * 1024; // Limite seguro abaixo de 1 MB do Firestore
+
+  function normalizeSettings(raw, localBackup = null) {
     const merged = { ...getDefaultSettings(), ...(raw || {}) };
     if (!Array.isArray(merged.categories) || merged.categories.length === 0) {
       merged.categories = JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
     }
+
+    // Restaura mídia pesada salva no cofre local IndexedDB caso o documento na nuvem use marcador leve
+    if (localBackup) {
+      if (merged.hero_side_left === LOCAL_MEDIA_ONLY_TOKEN && localBackup.hero_side_left) {
+        merged.hero_side_left = localBackup.hero_side_left;
+      }
+      if (merged.hero_side_right === LOCAL_MEDIA_ONLY_TOKEN && localBackup.hero_side_right) {
+        merged.hero_side_right = localBackup.hero_side_right;
+      }
+      if (merged.hero_bg_image === LOCAL_MEDIA_ONLY_TOKEN && localBackup.hero_bg_image) {
+        merged.hero_bg_image = localBackup.hero_bg_image;
+      }
+    }
+
+    // Expande referência deduplicada do lado direito
+    if (merged.hero_side_right === SAME_AS_LEFT_TOKEN) {
+      merged.hero_side_right = merged.hero_side_left || '';
+    }
+
     return merged;
   }
 
+  /**
+   * Remove duplicação de Base64 idêntico entre hero_side_left e hero_side_right
+   * (economiza até 50% do armazenamento quando a mesma mídia/GIF está nos dois lados)
+   */
+  function compactSettingsForStorage(settingsObj) {
+    const copy = { ...settingsObj };
+    delete copy._cloudMediaNote;
+    if (
+      copy.hero_side_left &&
+      copy.hero_side_right &&
+      copy.hero_side_left === copy.hero_side_right &&
+      copy.hero_side_left.startsWith('data:')
+    ) {
+      copy.hero_side_right = SAME_AS_LEFT_TOKEN;
+    }
+    return copy;
+  }
+
   async function getSettings() {
+    // Lê o cofre local primeiro (sem sobrescrever nada) para preservar mídias locais de alta capacidade
+    const localRaw = await window.CryptoEngine.getSecureStorage(LOCAL_SETTINGS_KEY, null);
+    const localNormalized = localRaw ? normalizeSettings(localRaw) : null;
+
     // 1. Tenta Firebase Firestore se conectado
     if (isFirebaseConnected()) {
       try {
@@ -334,8 +379,8 @@ const SupabaseService = (() => {
           const doc = await res.json();
           const parsed = fromFirestoreDoc(doc);
           if (parsed) {
-            const merged = normalizeSettings(parsed);
-            await window.CryptoEngine.setSecureStorage(LOCAL_SETTINGS_KEY, merged);
+            const merged = normalizeSettings(parsed, localNormalized);
+            await window.CryptoEngine.setSecureStorage(LOCAL_SETTINGS_KEY, compactSettingsForStorage(merged));
             return merged;
           }
         }
@@ -354,8 +399,8 @@ const SupabaseService = (() => {
           .maybeSingle();
 
         if (!error && data) {
-          const merged = normalizeSettings(data);
-          await window.CryptoEngine.setSecureStorage(LOCAL_SETTINGS_KEY, merged);
+          const merged = normalizeSettings(data, localNormalized);
+          await window.CryptoEngine.setSecureStorage(LOCAL_SETTINGS_KEY, compactSettingsForStorage(merged));
           return merged;
         }
       } catch (err) {
@@ -363,8 +408,7 @@ const SupabaseService = (() => {
       }
     }
 
-    const local = await window.CryptoEngine.getSecureStorage(LOCAL_SETTINGS_KEY, getDefaultSettings());
-    return normalizeSettings(local);
+    return localNormalized || getDefaultSettings();
   }
 
   async function updateSettings(newSettings) {
@@ -374,13 +418,41 @@ const SupabaseService = (() => {
       updated_at: new Date().toISOString()
     });
 
-    await window.CryptoEngine.setSecureStorage(LOCAL_SETTINGS_KEY, merged);
+    const compacted = compactSettingsForStorage(merged);
 
+    // 1. Salva a versão completa (já deduplicada) no Cofre Criptografado IndexedDB (sem estourar localStorage!)
+    await window.CryptoEngine.setSecureStorage(LOCAL_SETTINGS_KEY, compacted);
+
+    // 2. Sincroniza com o Firebase Firestore respeitando o limite de 1 MB por documento
     if (isFirebaseConnected()) {
+      let cloudPayload = { ...compacted };
+      let serializedBody = JSON.stringify(toFirestoreDoc(cloudPayload));
+
+      if (serializedBody.length > FIRESTORE_MAX_SAFE_BYTES) {
+        // Se uma mídia pesada ultrapassar o limite de 1 MB do Firestore, salva todas as
+        // configurações e mantém a mídia pesada intacta no Cofre IndexedDB local
+        if (cloudPayload.hero_side_right && cloudPayload.hero_side_right.startsWith('data:')) {
+          cloudPayload.hero_side_right = LOCAL_MEDIA_ONLY_TOKEN;
+        }
+        serializedBody = JSON.stringify(toFirestoreDoc(cloudPayload));
+
+        if (serializedBody.length > FIRESTORE_MAX_SAFE_BYTES && cloudPayload.hero_side_left && cloudPayload.hero_side_left.startsWith('data:')) {
+          cloudPayload.hero_side_left = LOCAL_MEDIA_ONLY_TOKEN;
+          serializedBody = JSON.stringify(toFirestoreDoc(cloudPayload));
+        }
+
+        if (serializedBody.length > FIRESTORE_MAX_SAFE_BYTES && cloudPayload.hero_bg_image && cloudPayload.hero_bg_image.startsWith('data:')) {
+          cloudPayload.hero_bg_image = LOCAL_MEDIA_ONLY_TOKEN;
+          serializedBody = JSON.stringify(toFirestoreDoc(cloudPayload));
+        }
+
+        merged._cloudMediaNote = true;
+      }
+
       const res = await fetch(`${getFirestoreBaseUrl()}/store_settings/default?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(toFirestoreDoc(merged))
+        body: serializedBody
       });
       if (!res.ok) {
         console.warn('[Firebase] Aviso ao gravar store_settings:', res.status);
@@ -388,7 +460,7 @@ const SupabaseService = (() => {
     }
 
     if (isConnected()) {
-      const { error } = await supabaseClient.from('store_settings').upsert(merged);
+      const { error } = await supabaseClient.from('store_settings').upsert(compacted);
       if (error) throw new Error(`Erro ao salvar no Supabase: ${error.message}`);
     }
 

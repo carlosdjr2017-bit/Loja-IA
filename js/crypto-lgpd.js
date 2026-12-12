@@ -15,6 +15,109 @@ const CryptoEngine = (() => {
   const SALT_LENGTH = 16; // 128 bits
   const IV_LENGTH = 12;   // 96 bits (Recomendação NIST para AES-GCM)
   const DEVICE_KEY_STORAGE = 'hig_vault_device_secret_v1';
+  const IDB_NAME = 'vitrine_secure_vault_v1';
+  const IDB_STORE = 'encrypted_kv';
+  const IDB_POINTER_PREFIX = 'IDB_REF:v1:';
+  const LOCALSTORAGE_SAFE_LIMIT = 200 * 1024; // 200 KB máx por chave no localStorage; acima disso fica só no IndexedDB
+
+  let idbPromise = null;
+
+  function openVaultDB() {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    if (idbPromise) return idbPromise;
+
+    idbPromise = new Promise(resolve => {
+      try {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = e => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = e => resolve(e.target.result);
+        req.onerror = () => {
+          console.warn('[CryptoEngine] IndexedDB indisponível, usando fallback localStorage.');
+          resolve(null);
+        };
+      } catch (err) {
+        console.warn('[CryptoEngine] Erro ao abrir IndexedDB:', err);
+        resolve(null);
+      }
+    });
+    return idbPromise;
+  }
+
+  async function idbSet(key, val) {
+    const db = await openVaultDB();
+    if (!db) return false;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(val, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  async function idbGet(key) {
+    const db = await openVaultDB();
+    if (!db) return null;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result !== undefined ? req.result : null);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  async function idbDelete(key) {
+    const db = await openVaultDB();
+    if (!db) return false;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).delete(key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  async function idbGetAllSizes() {
+    const db = await openVaultDB();
+    if (!db) return {};
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const store = tx.objectStore(IDB_STORE);
+        const sizes = {};
+        const req = store.openCursor();
+        req.onsuccess = e => {
+          const cursor = e.target.result;
+          if (cursor) {
+            const v = cursor.value;
+            sizes[cursor.key] = typeof v === 'string' ? v.length * 2 : JSON.stringify(v || '').length * 2;
+            cursor.continue();
+          } else {
+            resolve(sizes);
+          }
+        };
+        req.onerror = () => resolve({});
+      } catch {
+        resolve({});
+      }
+    });
+  }
 
   function hasSubtleCrypto() {
     return typeof window !== 'undefined' && Boolean(window.crypto && window.crypto.subtle);
@@ -171,8 +274,8 @@ const CryptoEngine = (() => {
 
   async function encryptData(data, customPassphrase = null) {
     if (!hasSubtleCrypto()) {
-      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
-      return `LOCv1:${encoded}`;
+      // Armazenamento sem inflação dupla de Base64 em contexto local file://
+      return `LOCv2:${JSON.stringify(data)}`;
     }
 
     const secret = customPassphrase || getOrCreateDeviceSecret();
@@ -199,6 +302,14 @@ const CryptoEngine = (() => {
 
   async function decryptData(encryptedPayload, customPassphrase = null) {
     if (!encryptedPayload || typeof encryptedPayload !== 'string') return null;
+
+    if (encryptedPayload.startsWith('LOCv2:')) {
+      try {
+        return JSON.parse(encryptedPayload.slice(6));
+      } catch {
+        return null;
+      }
+    }
 
     if (encryptedPayload.startsWith('LOCv1:')) {
       try {
@@ -266,21 +377,121 @@ const CryptoEngine = (() => {
     };
   }
 
+  /**
+   * Salva dados criptografados no cofre de alta capacidade (IndexedDB) sem
+   * estourar o limite de 5 MB do localStorage. Mantém espelho leve no localStorage
+   * apenas para chaves pequenas (< 200 KB) ou grava apenas um ponteiro de ~40 bytes.
+   */
   async function setSecureStorage(key, value) {
     const cipher = await encryptData(value);
-    localStorage.setItem(key, cipher);
+    const savedInIdb = await idbSet(key, cipher);
+
+    try {
+      if (savedInIdb && cipher.length > LOCALSTORAGE_SAFE_LIMIT) {
+        // Libera espaço no localStorage mantendo referência segura para o IndexedDB
+        localStorage.setItem(key, `${IDB_POINTER_PREFIX}${Date.now()}`);
+      } else {
+        localStorage.setItem(key, cipher);
+      }
+    } catch (err) {
+      // Se o localStorage estiver cheio (QuotaExceededError), o dado já está 100% salvo no IndexedDB!
+      if (savedInIdb) {
+        try {
+          localStorage.setItem(key, `${IDB_POINTER_PREFIX}${Date.now()}`);
+        } catch {
+          // Ignora silenciosamente pois o dado completo já está salvo no IndexedDB
+        }
+      } else {
+        throw err;
+      }
+    }
   }
 
+  /**
+   * Lê dados criptografados priorizando o IndexedDB de alta capacidade e
+   * migrando automaticamente dados legados do localStorage sem perda nenhuma.
+   */
   async function getSecureStorage(key, fallback = null) {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
+    // 1. Tenta ler do Cofre IndexedDB (alta capacidade)
+    const idbRaw = await idbGet(key);
+    if (idbRaw && typeof idbRaw === 'string') {
+      try {
+        const decrypted = await decryptData(idbRaw);
+        if (decrypted !== null) return decrypted;
+      } catch (err) {
+        console.warn(`[CryptoEngine] Falha ao descriptografar chave ${key} no IndexedDB:`, err);
+      }
+    }
+
+    // 2. Fallback & Migração automática de dados legados salvos no localStorage
+    const localRaw = localStorage.getItem(key);
+    if (!localRaw || localRaw.startsWith(IDB_POINTER_PREFIX)) {
+      return fallback;
+    }
+
     try {
-      const decrypted = await decryptData(raw);
-      return decrypted !== null ? decrypted : fallback;
+      const decrypted = await decryptData(localRaw);
+      if (decrypted !== null) {
+        // Migra automaticamente para o IndexedDB sem apagar ou perder nenhum dado
+        const migrated = await idbSet(key, localRaw);
+        if (migrated && localRaw.length > LOCALSTORAGE_SAFE_LIMIT) {
+          try {
+            localStorage.setItem(key, `${IDB_POINTER_PREFIX}${Date.now()}`);
+          } catch {
+            // Mantém silenciosamente
+          }
+        }
+        return decrypted;
+      }
+      return fallback;
     } catch (err) {
       console.warn(`[CryptoEngine] Falha ao descriptografar chave ${key}:`, err);
       return fallback;
     }
+  }
+
+  /**
+   * Remove uma chave específica de ambos os cofres (usado apenas sob solicitação explícita do titular/admin)
+   */
+  async function removeSecureStorage(key) {
+    await idbDelete(key);
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // noop
+    }
+  }
+
+  /**
+   * Retorna diagnóstico detalhado do uso de armazenamento (IndexedDB + localStorage)
+   */
+  async function getStorageStats() {
+    const idbSizes = await idbGetAllSizes();
+    const lsSizes = {};
+    let lsTotal = 0;
+    let idbTotal = 0;
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        const v = localStorage.getItem(k) || '';
+        const bytes = (k.length + v.length) * 2;
+        lsSizes[k] = bytes;
+        lsTotal += bytes;
+      }
+    } catch {
+      // noop
+    }
+
+    Object.values(idbSizes).forEach(b => { idbTotal += b; });
+
+    return {
+      engine: (await openVaultDB()) ? 'IndexedDB + AES-256-GCM (Alta Capacidade)' : 'localStorage (Fallback)',
+      idbTotalBytes: idbTotal,
+      lsTotalBytes: lsTotal,
+      idbSizes,
+      lsSizes
+    };
   }
 
   function sanitizeInput(str) {
@@ -297,6 +508,8 @@ const CryptoEngine = (() => {
     generateOrderProtocol,
     setSecureStorage,
     getSecureStorage,
+    removeSecureStorage,
+    getStorageStats,
     sanitizeInput
   };
 })();
