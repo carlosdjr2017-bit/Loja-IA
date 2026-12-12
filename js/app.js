@@ -63,15 +63,55 @@ const App = (() => {
     activeCategory: 'todos',
     searchQuery: '',
     selectedSizes: {},
+    selectedColors: {},
     activeImageIndex: {},
+    detailProductId: null,
+    detailImageIndex: 0,
     bag: [],
     adminUnlocked: false,
     adminTab: 'produtos', // 'produtos' | 'whatsapp' | 'personalizar' | 'seguranca'
     personalizeSubTab: 'identidade', // 'identidade' | 'visual' | 'estrutura' | 'categorias'
     editingProduct: null,
     formImages: [],
-    formSizes: ['33/34', '35/36', '37/38', '39/40', '41/42', '43/44']
+    formSizes: ['33/34', '35/36', '37/38', '39/40', '41/42', '43/44'],
+    formColors: []
   };
+
+  const PRODUCT_COLOR_PALETTE = [
+    { name: 'Preto', hex: '#111111' },
+    { name: 'Branco', hex: '#FFFFFF' },
+    { name: 'Off-White', hex: '#F5F0E6' },
+    { name: 'Cinza Claro', hex: '#C7C7CC' },
+    { name: 'Cinza Escuro', hex: '#48484A' },
+    { name: 'Bege / Nude', hex: '#D8B998' },
+    { name: 'Caramelo', hex: '#A66332' },
+    { name: 'Marrom', hex: '#5C3A21' },
+    { name: 'Vermelho', hex: '#D90429' },
+    { name: 'Vinho', hex: '#7A1424' },
+    { name: 'Rosa Claro', hex: '#F9B4C4' },
+    { name: 'Rosa Pink', hex: '#FF2D75' },
+    { name: 'Lilás', hex: '#B794F4' },
+    { name: 'Roxo', hex: '#6B21A8' },
+    { name: 'Azul Claro', hex: '#60A5FA' },
+    { name: 'Azul Royal', hex: '#1D4ED8' },
+    { name: 'Azul Marinho', hex: '#172554' },
+    { name: 'Verde Menta', hex: '#6EE7B7' },
+    { name: 'Verde', hex: '#16A34A' },
+    { name: 'Verde Militar', hex: '#4B5320' },
+    { name: 'Amarelo', hex: '#FACC15' },
+    { name: 'Mostarda', hex: '#CA8A04' },
+    { name: 'Laranja', hex: '#F97316' },
+    { name: 'Dourado', hex: '#D4AF37' },
+    { name: 'Prata', hex: '#A1A1AA' },
+    { name: 'Estampado', hex: 'multicolor' }
+  ];
+
+  function getColorDotStyle(hex) {
+    if (!hex || hex === 'multicolor') {
+      return 'background: conic-gradient(#FF2D55, #FACC15, #22C55E, #3B82F6, #A855F7, #FF2D55);';
+    }
+    return `background-color: ${escapeHtml(hex)};`;
+  }
 
   const COLOR_THEMES = [
     { name: 'Vermelho Di Gaspi', hex: '#D90429' },
@@ -734,9 +774,22 @@ const App = (() => {
       const selectedSize = state.selectedSizes[product.id] || sizes[0];
       state.selectedSizes[product.id] = selectedSize;
 
+      const colors = Array.isArray(product.colors) ? product.colors.filter(c => c && c.name) : [];
+      let selectedColor = state.selectedColors[product.id] || null;
+      if (colors.length > 0) {
+        const stillValid = selectedColor && colors.some(c => c.name === selectedColor.name);
+        if (!stillValid) {
+          selectedColor = colors[0];
+          state.selectedColors[product.id] = selectedColor;
+        }
+      } else {
+        selectedColor = null;
+        delete state.selectedColors[product.id];
+      }
+
       const formattedPrice = state.settings.show_prices ? formatCurrency(product.price) : null;
       const categoryLabel = `${escapeHtml(catMeta.icon || '🏷️')} ${escapeHtml(catMeta.name)}`;
-      const sizePromptLabel = `1. Escolha (${escapeHtml(catMeta.sizeLabel || 'Tamanho')}):`;
+      const sizePromptLabel = `Escolha (${escapeHtml(catMeta.sizeLabel || 'Tamanho')}):`;
 
       const hasStockField = typeof product.stock === 'number' && !isNaN(product.stock);
       const stockQty = hasStockField ? Math.max(0, Math.floor(product.stock)) : 0;
@@ -755,10 +808,11 @@ const App = (() => {
 
       return `
         <article class="product-card animate-fade-in ${isOutOfStock ? 'is-out-of-stock' : ''}" data-product-id="${product.id}">
-          <div class="product-media" onclick="App.trackProductInteraction('${product.id}')" style="cursor: pointer;">
+          <div class="product-media" onclick="App.openProductDetail('${product.id}')" style="cursor: pointer;" title="Clique para ver fotos, cores e detalhes">
             <img src="${escapeHtml(currentImgUrl)}" alt="${escapeHtml(product.name)}" loading="lazy" />
             <span class="product-category-pill">${categoryLabel}</span>
             ${images.length > 1 ? `
+              <span class="product-photos-badge">📷 ${images.length} fotos</span>
               <div class="gallery-dots" role="tablist" aria-label="Fotos do produto">
                 ${images.map((_, idx) => `
                   <button
@@ -773,13 +827,31 @@ const App = (() => {
           </div>
 
           <div class="product-body">
-            <h3 class="product-title" onclick="App.trackProductInteraction('${product.id}')" style="cursor: pointer;">${escapeHtml(product.name)}</h3>
+            <h3 class="product-title" onclick="App.openProductDetail('${product.id}')" style="cursor: pointer;">${escapeHtml(product.name)}</h3>
             ${stockBadgeHtml}
-            ${product.description ? `<p class="product-desc">${escapeHtml(product.description)}</p>` : ''}
+            ${product.description ? `<p class="product-desc" onclick="App.openProductDetail('${product.id}')" style="cursor: pointer;">${escapeHtml(product.description)}</p>` : ''}
             ${formattedPrice ? `
-              <div class="product-price-block">
+              <div class="product-price-block" onclick="App.openProductDetail('${product.id}')" style="cursor: pointer;">
                 <div class="product-price-tag">${formattedPrice}</div>
-                <div class="product-price-note">💬 Confirmar pedido no WhatsApp</div>
+                <div class="product-price-note">💬 Clique no produto para ver detalhes e fotos</div>
+              </div>
+            ` : ''}
+
+            ${colors.length > 0 ? `
+              <span class="sizes-label">Cor: <strong style="color: var(--label-primary);">${escapeHtml(selectedColor ? selectedColor.name : colors[0].name)}</strong></span>
+              <div class="card-colors-row" role="radiogroup" aria-label="Escolha a cor">
+                ${colors.map((col, colIdx) => `
+                  <button
+                    type="button"
+                    class="card-color-btn ${selectedColor && selectedColor.name === col.name ? 'selected' : ''}"
+                    onclick="App.selectColor('${product.id}', ${colIdx}, false)"
+                    aria-pressed="${selectedColor && selectedColor.name === col.name}"
+                    ${isOutOfStock ? 'disabled' : ''}
+                  >
+                    <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                    <span>${escapeHtml(col.name)}</span>
+                  </button>
+                `).join('')}
               </div>
             ` : ''}
 
@@ -811,7 +883,7 @@ const App = (() => {
                     style="flex: 1;"
                     onclick="App.addToBag('${product.id}', false)"
                   >
-                    + Adicionar
+                    + Carrinho
                   </button>
                 ` : ''}
                 <button
@@ -848,16 +920,276 @@ const App = (() => {
     window.SupabaseService.recordProductClick(product).catch(() => {});
   }
 
-  function selectSize(productId, size) {
+  function selectSize(productId, size, fromModal = false) {
     state.selectedSizes[productId] = size;
     trackProductInteraction(productId);
     renderCatalog();
+    if (fromModal && state.detailProductId === productId) {
+      renderProductDetailModal();
+    }
+  }
+
+  function selectColor(productId, colorIndexOrName, fromModal = false) {
+    const product = state.products.find(p => p.id === productId);
+    if (!product || !Array.isArray(product.colors)) return;
+    const validColors = product.colors.filter(c => c && c.name);
+    const found = typeof colorIndexOrName === 'number'
+      ? validColors[colorIndexOrName]
+      : validColors.find(c => c.name === colorIndexOrName);
+    if (!found) return;
+    state.selectedColors[productId] = found;
+    trackProductInteraction(productId);
+    renderCatalog();
+    if (fromModal && state.detailProductId === productId) {
+      renderProductDetailModal();
+    }
   }
 
   function changeProductImage(productId, imageIndex) {
     state.activeImageIndex[productId] = imageIndex;
     trackProductInteraction(productId);
     renderCatalog();
+  }
+
+  /**
+   * ==========================================================================
+   * MODAL SOBREPOSTO DE DETALHES DO PRODUTO (CARROSSEL HORIZONTAL + CORES + TAMANHOS)
+   * ==========================================================================
+   */
+  let detailTouchStartX = 0;
+  let detailTouchStartY = 0;
+
+  function openProductDetail(productId) {
+    const product = state.products.find(p => p.id === productId);
+    if (!product) return;
+    state.detailProductId = productId;
+    state.detailImageIndex = state.activeImageIndex[productId] || 0;
+    trackProductInteraction(productId);
+    renderProductDetailModal();
+    openModal('product-detail-modal');
+  }
+
+  function closeProductDetail() {
+    state.detailProductId = null;
+    closeModal('product-detail-modal');
+  }
+
+  function renderProductDetailModal() {
+    const container = document.getElementById('product-detail-body');
+    if (!container || !state.detailProductId) return;
+
+    const product = state.products.find(p => p.id === state.detailProductId);
+    if (!product) {
+      closeProductDetail();
+      return;
+    }
+
+    const images = Array.isArray(product.images) && product.images.length > 0
+      ? product.images
+      : ['https://images.unsplash.com/photo-1523381210434-271e8be1f52b?auto=format&fit=crop&w=800&q=80'];
+    const imgIdx = Math.max(0, Math.min(state.detailImageIndex || 0, images.length - 1));
+    state.detailImageIndex = imgIdx;
+
+    const catMeta = getCategoryMeta(product.category);
+    const sizes = Array.isArray(product.sizes) && product.sizes.length > 0
+      ? product.sizes
+      : (catMeta.defaultSizes && catMeta.defaultSizes.length > 0 ? catMeta.defaultSizes : ['Único']);
+    const selectedSize = state.selectedSizes[product.id] || sizes[0];
+    state.selectedSizes[product.id] = selectedSize;
+
+    const colors = Array.isArray(product.colors) ? product.colors.filter(c => c && c.name) : [];
+    let selectedColor = state.selectedColors[product.id] || null;
+    if (colors.length > 0 && (!selectedColor || !colors.some(c => c.name === selectedColor.name))) {
+      selectedColor = colors[0];
+      state.selectedColors[product.id] = selectedColor;
+    }
+
+    const formattedPrice = state.settings.show_prices ? formatCurrency(product.price) : null;
+    const hasStockField = typeof product.stock === 'number' && !isNaN(product.stock);
+    const stockQty = hasStockField ? Math.max(0, Math.floor(product.stock)) : 0;
+    const isOutOfStock = hasStockField && stockQty <= 0;
+
+    let stockBadgeHtml = '';
+    if (hasStockField) {
+      if (stockQty <= 0) {
+        stockBadgeHtml = `<span class="product-stock-pill out-of-stock" style="align-self: flex-start;">❌ Esgotado (0 disponíveis)</span>`;
+      } else if (stockQty <= 3) {
+        stockBadgeHtml = `<span class="product-stock-pill low-stock" style="align-self: flex-start;">🔥 Últimas ${stockQty} ${stockQty === 1 ? 'unidade' : 'unidades'} em estoque!</span>`;
+      } else {
+        stockBadgeHtml = `<span class="product-stock-pill in-stock" style="align-self: flex-start;">📦 ${stockQty} unidades em estoque</span>`;
+      }
+    }
+
+    container.innerHTML = `
+      <button type="button" class="pd-close-btn" onclick="App.closeProductDetail()" aria-label="Fechar janela do produto">
+        ✕
+      </button>
+
+      <div class="pd-layout">
+        <!-- Coluna Esquerda: Carrossel de Fotos Deslizável -->
+        <div class="pd-gallery-col">
+          <div
+            class="pd-carousel-stage"
+            ontouchstart="App.handleDetailTouchStart(event)"
+            ontouchend="App.handleDetailTouchEnd(event)"
+          >
+            <div class="pd-carousel-track" id="pd-carousel-track" style="transform: translateX(-${imgIdx * 100}%);">
+              ${images.map((src, i) => `
+                <div class="pd-carousel-slide">
+                  <img src="${escapeHtml(src)}" alt="${escapeHtml(product.name)} - Foto ${i + 1}" />
+                </div>
+              `).join('')}
+            </div>
+
+            ${images.length > 1 ? `
+              <button type="button" class="pd-nav-btn pd-nav-prev" onclick="App.stepDetailImage(-1)" aria-label="Foto anterior">‹</button>
+              <button type="button" class="pd-nav-btn pd-nav-next" onclick="App.stepDetailImage(1)" aria-label="Próxima foto">›</button>
+              <span class="pd-swipe-hint">⇄ Deslize ou use as setas</span>
+              <span class="pd-counter-pill" id="pd-counter-pill">${imgIdx + 1} / ${images.length}</span>
+            ` : ''}
+          </div>
+
+          ${images.length > 1 ? `
+            <div class="pd-thumbs" id="pd-thumbs" role="tablist" aria-label="Miniaturas das fotos">
+              ${images.map((src, i) => `
+                <button
+                  type="button"
+                  class="pd-thumb-btn ${i === imgIdx ? 'active' : ''}"
+                  onclick="App.goToDetailImage(${i})"
+                  aria-label="Ver foto ${i + 1}"
+                >
+                  <img src="${escapeHtml(src)}" alt="" />
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- Coluna Direita: Informações, Cor, Tamanho e Botões -->
+        <div class="pd-info-col">
+          <span class="pd-category-tag">${escapeHtml(catMeta.icon || '🏷️')} ${escapeHtml(catMeta.name)}</span>
+          <h2 class="pd-title">${escapeHtml(product.name)}</h2>
+          ${stockBadgeHtml}
+          ${formattedPrice ? `<div class="pd-price">${formattedPrice}</div>` : ''}
+          ${product.description ? `<p class="pd-desc">${escapeHtml(product.description)}</p>` : ''}
+
+          <!-- Escolha de Cor (no mesmo estilo de Tamanho) -->
+          ${colors.length > 0 ? `
+            <div class="pd-option-block">
+              <div class="pd-option-label">
+                <span>🎨 Escolha a Cor:</span>
+                <span class="pd-selected-val">${escapeHtml(selectedColor ? selectedColor.name : colors[0].name)}</span>
+              </div>
+              <div class="colors-selector" role="radiogroup" aria-label="Escolha a cor">
+                ${colors.map((col, colIdx) => `
+                  <button
+                    type="button"
+                    class="color-chip ${selectedColor && selectedColor.name === col.name ? 'selected' : ''}"
+                    onclick="App.selectColor('${product.id}', ${colIdx}, true)"
+                    aria-pressed="${selectedColor && selectedColor.name === col.name}"
+                    ${isOutOfStock ? 'disabled' : ''}
+                  >
+                    <span class="color-swatch-dot" style="${getColorDotStyle(col.hex)}"></span>
+                    <span>${escapeHtml(col.name)}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Escolha de Tamanho / Numeração -->
+          <div class="pd-option-block">
+            <div class="pd-option-label">
+              <span>📏 Escolha (${escapeHtml(catMeta.sizeLabel || 'Tamanho')}):</span>
+              <span class="pd-selected-val">${escapeHtml(selectedSize)}</span>
+            </div>
+            <div class="sizes-selector" role="radiogroup" aria-label="Escolha o tamanho">
+              ${sizes.map(size => `
+                <button
+                  type="button"
+                  class="size-chip ${selectedSize === size ? 'selected' : ''}"
+                  onclick="App.selectSize('${product.id}', '${escapeHtml(size)}', true)"
+                  aria-pressed="${selectedSize === size}"
+                  ${isOutOfStock ? 'disabled' : ''}
+                >
+                  ${escapeHtml(size)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Botões de Ação: Carrinho ou Direto pro WhatsApp -->
+          <div class="pd-actions">
+            ${isOutOfStock ? `
+              <button type="button" class="hig-btn hig-btn-ghost" disabled>
+                ❌ Produto Esgotado no Momento
+              </button>
+            ` : `
+              ${state.settings.allow_multiple_items ? `
+                <button type="button" class="hig-btn hig-btn-secondary" onclick="App.addToBagFromModal('${product.id}', false)">
+                  🛒 Adicionar ao Carrinho
+                </button>
+              ` : ''}
+              <button type="button" class="hig-btn hig-btn-whatsapp" onclick="App.addToBagFromModal('${product.id}', true)">
+                💬 Enviar Direto para o WhatsApp →
+              </button>
+            `}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function goToDetailImage(index) {
+    const product = state.products.find(p => p.id === state.detailProductId);
+    if (!product) return;
+    const images = Array.isArray(product.images) && product.images.length > 0 ? product.images : [];
+    if (images.length <= 1) return;
+
+    const total = images.length;
+    const nextIdx = ((index % total) + total) % total;
+    state.detailImageIndex = nextIdx;
+    state.activeImageIndex[product.id] = nextIdx;
+
+    const track = document.getElementById('pd-carousel-track');
+    if (track) {
+      track.style.transform = `translateX(-${nextIdx * 100}%)`;
+    }
+    const counter = document.getElementById('pd-counter-pill');
+    if (counter) {
+      counter.textContent = `${nextIdx + 1} / ${total}`;
+    }
+    document.querySelectorAll('#pd-thumbs .pd-thumb-btn').forEach((btn, i) => {
+      btn.classList.toggle('active', i === nextIdx);
+    });
+  }
+
+  function stepDetailImage(delta) {
+    goToDetailImage((state.detailImageIndex || 0) + delta);
+  }
+
+  function handleDetailTouchStart(event) {
+    if (!event.touches || event.touches.length === 0) return;
+    detailTouchStartX = event.touches[0].clientX;
+    detailTouchStartY = event.touches[0].clientY;
+  }
+
+  function handleDetailTouchEnd(event) {
+    if (!event.changedTouches || event.changedTouches.length === 0) return;
+    const dx = event.changedTouches[0].clientX - detailTouchStartX;
+    const dy = event.changedTouches[0].clientY - detailTouchStartY;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+      stepDetailImage(dx < 0 ? 1 : -1);
+    }
+  }
+
+  function addToBagFromModal(productId, goDirectWhatsapp = false) {
+    if (goDirectWhatsapp) {
+      closeProductDetail();
+      addToBag(productId, true);
+    } else {
+      addToBag(productId, false);
+    }
   }
 
   function setCategory(category, scrollToShelf = false) {
@@ -885,9 +1217,13 @@ const App = (() => {
     }
 
     const chosenSize = state.selectedSizes[productId] || (product.sizes && product.sizes[0]) || 'Único';
+    const colors = Array.isArray(product.colors) ? product.colors.filter(c => c && c.name) : [];
+    const chosenColor = colors.length > 0
+      ? (state.selectedColors[productId] || colors[0])
+      : null;
 
     if (!state.settings.allow_multiple_items) {
-      state.bag = [{ product, size: chosenSize, qty: 1 }];
+      state.bag = [{ product, size: chosenSize, color: chosenColor, qty: 1 }];
     } else {
       const totalInBagForProduct = state.bag
         .filter(item => item.product.id === productId)
@@ -902,11 +1238,16 @@ const App = (() => {
         return;
       }
 
-      const existingIndex = state.bag.findIndex(item => item.product.id === productId && item.size === chosenSize);
+      const chosenColorName = chosenColor ? chosenColor.name : '';
+      const existingIndex = state.bag.findIndex(item =>
+        item.product.id === productId &&
+        item.size === chosenSize &&
+        ((item.color && item.color.name) || '') === chosenColorName
+      );
       if (existingIndex > -1) {
         state.bag[existingIndex].qty += 1;
       } else {
-        state.bag.push({ product, size: chosenSize, qty: 1 });
+        state.bag.push({ product, size: chosenSize, color: chosenColor, qty: 1 });
       }
     }
 
@@ -915,7 +1256,8 @@ const App = (() => {
     if (openCheckinImmediately) {
       openPreCheckinModal();
     } else {
-      showToast(`"${product.name}" (Tam: ${chosenSize}) adicionado! Selecione mais itens ou clique em Finalizar.`);
+      const colorPart = chosenColor ? ` • Cor: ${chosenColor.name}` : '';
+      showToast(`"${product.name}" (Tam: ${chosenSize}${colorPart}) adicionado ao carrinho!`);
     }
   }
 
@@ -1009,12 +1351,15 @@ const App = (() => {
         : '';
       const catMeta = getCategoryMeta(item.product.category);
       const sizeLabel = catMeta.sizeLabel || 'Tamanho';
+      const colorHtml = item.color && item.color.name
+        ? ` • Cor: <span class="color-swatch-dot is-sm" style="${getColorDotStyle(item.color.hex)} vertical-align: middle; margin-right: 3px;"></span><strong>${escapeHtml(item.color.name)}</strong>`
+        : '';
 
       return `
         <div class="flex items-center justify-between p-3 bg-secondary rounded-lg" style="margin-bottom: 8px;">
           <div>
             <div class="text-subhead font-semibold">${escapeHtml(item.product.name)} ${item.qty > 1 ? `(x${item.qty})` : ''}</div>
-            <div class="text-caption1 text-secondary">${sizeLabel}: <strong>${escapeHtml(item.size)}</strong>${priceStr}</div>
+            <div class="text-caption1 text-secondary">${sizeLabel}: <strong>${escapeHtml(item.size)}</strong>${colorHtml}${priceStr}</div>
           </div>
           <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.removeFromBag(${idx})" aria-label="Remover item">
             ✕
@@ -1053,10 +1398,13 @@ const App = (() => {
     const itemsLines = state.bag.map((item, i) => {
       const catMeta = getCategoryMeta(item.product.category);
       const catType = catMeta.sizeLabel || 'Tamanho';
+      const colorPart = item.color && item.color.name
+        ? ` | Cor: *${item.color.name}*`
+        : '';
       const pricePart = (state.settings.show_prices && item.product.price)
         ? ` | Valor: ${formatCurrency(item.product.price * item.qty)}`
         : '';
-      return `${i + 1}. *${item.product.name}* (${item.qty}x)\n   • ${catType}: *${item.size}*${pricePart}`;
+      return `${i + 1}. *${item.product.name}* (${item.qty}x)\n   • ${catType}: *${item.size}*${colorPart}${pricePart}`;
     }).join('\n\n');
 
     const greeting = state.settings.whatsapp_greeting || `Olá! Gostaria de confirmar meu pedido na *${state.settings.store_name}*:`;
@@ -2028,12 +2376,19 @@ const App = (() => {
                 />
               </label>
 
-              <!-- Miniaturas das fotos adicionadas -->
+              <!-- Miniaturas das fotos adicionadas (reordenáveis) -->
               <div class="uploaded-photos-strip" id="admin-photos-preview">
                 ${state.formImages.map((imgSrc, idx) => `
                   <div class="uploaded-photo-item">
                     <img src="${escapeHtml(imgSrc)}" alt="Foto ${idx + 1}" />
+                    <span class="uploaded-photo-badge">${idx === 0 ? 'Capa' : `#${idx + 1}`}</span>
                     <button type="button" class="uploaded-photo-remove" onclick="App.removeFormImage(${idx})" title="Remover foto">✕</button>
+                    ${state.formImages.length > 1 ? `
+                      <div class="uploaded-photo-move">
+                        ${idx > 0 ? `<button type="button" onclick="App.moveFormImage(${idx}, -1)" title="Mover para esquerda">‹</button>` : ''}
+                        ${idx < state.formImages.length - 1 ? `<button type="button" onclick="App.moveFormImage(${idx}, 1)" title="Mover para direita">›</button>` : ''}
+                      </div>
+                    ` : ''}
                   </div>
                 `).join('')}
               </div>
@@ -2068,9 +2423,66 @@ const App = (() => {
               />
             </div>
 
-            <!-- Passo 5: Descrição curta -->
+            <!-- Passo 5: Paleta de Cores Disponíveis (Múltipla Escolha + Cor Personalizada) -->
             <div class="form-group">
-              <label class="form-label" for="prod-desc">5. Descrição Curta (Opcional)</label>
+              <label class="form-label">
+                5. Paleta de Cores do Produto (Toque para selecionar todas as cores disponíveis)
+              </label>
+              <div class="admin-color-palette-grid" id="admin-color-palette">
+                ${PRODUCT_COLOR_PALETTE.map(col => {
+                  const isSelected = state.formColors.some(c => c.name.toLowerCase() === col.name.toLowerCase());
+                  return `
+                    <button
+                      type="button"
+                      class="admin-palette-btn ${isSelected ? 'selected' : ''}"
+                      onclick="App.toggleAdminColor('${escapeHtml(col.name)}', '${escapeHtml(col.hex)}')"
+                      title="${escapeHtml(col.name)}"
+                    >
+                      <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                      <span class="admin-palette-name">${escapeHtml(col.name)}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+
+              <!-- Adicionar qualquer cor personalizada -->
+              <div class="admin-custom-color-row">
+                <input
+                  type="color"
+                  id="prod-custom-color-hex"
+                  class="admin-custom-color-picker"
+                  value="#FF4D8D"
+                  title="Escolher tom personalizado"
+                />
+                <input
+                  type="text"
+                  id="prod-custom-color-name"
+                  class="form-input"
+                  style="flex: 1; min-width: 140px;"
+                  placeholder="Outra cor? Digite o nome (ex: Terracota, Marsala...)"
+                />
+                <button type="button" class="hig-btn hig-btn-secondary hig-btn-sm" onclick="App.addCustomAdminColor()">
+                  + Adicionar Cor
+                </button>
+              </div>
+
+              <!-- Cores já selecionadas para este item -->
+              <div class="admin-selected-colors-strip" id="admin-selected-colors-strip">
+                ${state.formColors.length === 0 ? `
+                  <span class="text-caption1 text-tertiary">Nenhuma cor marcada (opcional — se não marcar, o campo de cor fica oculto para o cliente).</span>
+                ` : state.formColors.map((col, idx) => `
+                  <span class="admin-selected-color-pill">
+                    <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                    <span>${escapeHtml(col.name)}</span>
+                    <button type="button" class="admin-selected-color-remove" onclick="App.removeAdminColor(${idx})" title="Remover cor">✕</button>
+                  </span>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Passo 6: Descrição curta -->
+            <div class="form-group">
+              <label class="form-label" for="prod-desc">6. Descrição Curta (Opcional)</label>
               <textarea
                 id="prod-desc"
                 class="form-textarea"
@@ -2123,8 +2535,15 @@ const App = (() => {
                           ${escapeHtml(catMeta.icon || '🏷️')} ${escapeHtml(catMeta.name)} • ${priceTxt} • <strong>Estoque: ${typeof prod.stock === 'number' ? prod.stock : 0}</strong>
                         </div>
                         <div class="text-caption2 text-tertiary">
-                          Tam: ${(prod.sizes || []).join(', ')}
+                          Tam: ${(prod.sizes || []).join(', ')}${Array.isArray(prod.images) && prod.images.length > 1 ? ` • 📷 ${prod.images.length} fotos` : ''}
                         </div>
+                        ${Array.isArray(prod.colors) && prod.colors.length > 0 ? `
+                          <div class="flex items-center flex-wrap gap-1" style="margin-top: 4px;">
+                            ${prod.colors.map(col => `
+                              <span title="${escapeHtml(col.name)}" class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                            `).join('')}
+                          </div>
+                        ` : ''}
                       </div>
                     </div>
                     <div class="flex gap-1">
@@ -3419,16 +3838,19 @@ service cloud.firestore {
    * ==========================================================================
    */
   function handleCategoryChangeInForm(newCat) {
+    const stockVal = document.getElementById('prod-stock') ? document.getElementById('prod-stock').value : 10;
     if (!state.editingProduct) {
       state.editingProduct = {
         id: '',
         name: document.getElementById('prod-name') ? document.getElementById('prod-name').value : '',
         category: newCat,
         description: document.getElementById('prod-desc') ? document.getElementById('prod-desc').value : '',
-        price: document.getElementById('prod-price') ? document.getElementById('prod-price').value : ''
+        price: document.getElementById('prod-price') ? document.getElementById('prod-price').value : '',
+        stock: stockVal
       };
     } else {
       state.editingProduct.category = newCat;
+      state.editingProduct.stock = stockVal;
     }
 
     const catMeta = getCategoryMeta(newCat);
@@ -3465,7 +3887,7 @@ service cloud.firestore {
 
     for (const file of files) {
       try {
-        const compressedDataUrl = await compressImageFile(file, 900, 0.82);
+        const compressedDataUrl = await compressImageFile(file, 800, 0.78);
         state.formImages.push(compressedDataUrl);
       } catch (err) {
         console.error('Erro ao processar foto:', err);
@@ -3481,18 +3903,97 @@ service cloud.firestore {
     refreshPhotosPreviewStrip();
   }
 
+  function moveFormImage(idx, dir) {
+    const nextIdx = idx + dir;
+    if (nextIdx < 0 || nextIdx >= state.formImages.length) return;
+    const temp = state.formImages[idx];
+    state.formImages[idx] = state.formImages[nextIdx];
+    state.formImages[nextIdx] = temp;
+    refreshPhotosPreviewStrip();
+  }
+
   function refreshPhotosPreviewStrip() {
     const strip = document.getElementById('admin-photos-preview');
     if (!strip) return;
     strip.innerHTML = state.formImages.map((imgSrc, idx) => `
       <div class="uploaded-photo-item">
         <img src="${escapeHtml(imgSrc)}" alt="Foto ${idx + 1}" />
+        <span class="uploaded-photo-badge">${idx === 0 ? 'Capa' : `#${idx + 1}`}</span>
         <button type="button" class="uploaded-photo-remove" onclick="App.removeFormImage(${idx})" title="Remover foto">✕</button>
+        ${state.formImages.length > 1 ? `
+          <div class="uploaded-photo-move">
+            ${idx > 0 ? `<button type="button" onclick="App.moveFormImage(${idx}, -1)" title="Mover para esquerda">‹</button>` : ''}
+            ${idx < state.formImages.length - 1 ? `<button type="button" onclick="App.moveFormImage(${idx}, 1)" title="Mover para direita">›</button>` : ''}
+          </div>
+        ` : ''}
       </div>
     `).join('');
   }
 
-  function compressImageFile(file, maxWidth = 900, quality = 0.82) {
+  function toggleAdminColor(name, hex) {
+    const existingIdx = state.formColors.findIndex(c => c.name.toLowerCase() === name.toLowerCase());
+    if (existingIdx > -1) {
+      state.formColors.splice(existingIdx, 1);
+    } else {
+      state.formColors.push({ name, hex });
+    }
+    refreshAdminColorsUI();
+  }
+
+  function addCustomAdminColor() {
+    const hexInput = document.getElementById('prod-custom-color-hex');
+    const nameInput = document.getElementById('prod-custom-color-name');
+    if (!nameInput || !hexInput) return;
+
+    const cleanName = window.CryptoEngine.sanitizeInput(nameInput.value).trim();
+    const cleanHex = hexInput.value || '#1C1C1E';
+
+    if (!cleanName) {
+      showToast('Digite um nome para a cor personalizada (ex: Terracota, Azul Bebê).');
+      nameInput.focus();
+      return;
+    }
+
+    const exists = state.formColors.some(c => c.name.toLowerCase() === cleanName.toLowerCase());
+    if (exists) {
+      showToast(`A cor "${cleanName}" já está selecionada.`);
+      return;
+    }
+
+    state.formColors.push({ name: cleanName, hex: cleanHex });
+    nameInput.value = '';
+    refreshAdminColorsUI();
+    showToast(`Cor "${cleanName}" adicionada!`);
+  }
+
+  function removeAdminColor(idx) {
+    state.formColors.splice(idx, 1);
+    refreshAdminColorsUI();
+  }
+
+  function refreshAdminColorsUI() {
+    document.querySelectorAll('#admin-color-palette .admin-palette-btn').forEach(btn => {
+      const colName = btn.getAttribute('title') || '';
+      const isSelected = state.formColors.some(c => c.name.toLowerCase() === colName.toLowerCase());
+      btn.classList.toggle('selected', isSelected);
+    });
+
+    const strip = document.getElementById('admin-selected-colors-strip');
+    if (!strip) return;
+    if (state.formColors.length === 0) {
+      strip.innerHTML = `<span class="text-caption1 text-tertiary">Nenhuma cor marcada (opcional — se não marcar, o campo de cor fica oculto para o cliente).</span>`;
+      return;
+    }
+    strip.innerHTML = state.formColors.map((col, idx) => `
+      <span class="admin-selected-color-pill">
+        <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+        <span>${escapeHtml(col.name)}</span>
+        <button type="button" class="admin-selected-color-remove" onclick="App.removeAdminColor(${idx})" title="Remover cor">✕</button>
+      </span>
+    `).join('');
+  }
+
+  function compressImageFile(file, maxWidth = 800, quality = 0.78) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = e => {
@@ -3549,11 +4050,13 @@ service cloud.firestore {
         price: priceRaw !== '' ? Number(priceRaw) : null,
         stock,
         sizes,
+        colors: [...state.formColors],
         images: [...state.formImages]
       });
 
       state.editingProduct = null;
       state.formImages = [];
+      state.formColors = [];
       const firstCat = getCategories()[0];
       state.formSizes = [...(firstCat.defaultSizes || ['P', 'M', 'G'])];
       state.products = await window.SupabaseService.getProducts();
@@ -3570,6 +4073,7 @@ service cloud.firestore {
     if (!prod) return;
     state.editingProduct = JSON.parse(JSON.stringify(prod));
     state.formImages = Array.isArray(prod.images) ? [...prod.images] : [];
+    state.formColors = Array.isArray(prod.colors) ? JSON.parse(JSON.stringify(prod.colors)) : [];
     const catMeta = getCategoryMeta(prod.category);
     state.formSizes = Array.isArray(prod.sizes) && prod.sizes.length > 0
       ? [...prod.sizes]
@@ -3580,6 +4084,7 @@ service cloud.firestore {
   function cancelEditProduct() {
     state.editingProduct = null;
     state.formImages = [];
+    state.formColors = [];
     const firstCat = getCategories()[0];
     state.formSizes = [...(firstCat.defaultSizes || ['P', 'M', 'G'])];
     renderAdminDashboard();
@@ -4408,20 +4913,29 @@ service cloud.firestore {
       }, { passive: true });
     }
 
-    // Fechar modais com tecla Escape
+    // Fechar modais com tecla Escape e navegar fotos do produto com setas
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
+        if (state.detailProductId) closeProductDetail();
         ['pre-checkin-modal', 'lgpd-modal'].forEach(closeModal);
+      } else if (state.detailProductId && e.key === 'ArrowLeft') {
+        stepDetailImage(-1);
+      } else if (state.detailProductId && e.key === 'ArrowRight') {
+        stepDetailImage(1);
       }
     });
 
     // Fechar modais flutuantes ao clicar no fundo escuro (backdrop)
-    ['pre-checkin-modal', 'lgpd-modal'].forEach(id => {
+    ['product-detail-modal', 'pre-checkin-modal', 'lgpd-modal'].forEach(id => {
       const modalEl = document.getElementById(id);
       if (modalEl) {
         modalEl.addEventListener('click', e => {
           if (e.target === modalEl) {
-            closeModal(id);
+            if (id === 'product-detail-modal') {
+              closeProductDetail();
+            } else {
+              closeModal(id);
+            }
           }
         });
       }
@@ -4433,7 +4947,15 @@ service cloud.firestore {
     setCategory,
     trackProductInteraction,
     selectSize,
+    selectColor,
     changeProductImage,
+    openProductDetail,
+    closeProductDetail,
+    stepDetailImage,
+    goToDetailImage,
+    handleDetailTouchStart,
+    handleDetailTouchEnd,
+    addToBagFromModal,
     addToBag,
     removeFromBag,
     openPreCheckinModal,
@@ -4452,6 +4974,10 @@ service cloud.firestore {
     syncCustomSizesInput,
     handleImageUpload,
     removeFormImage,
+    moveFormImage,
+    toggleAdminColor,
+    addCustomAdminColor,
+    removeAdminColor,
     handleSaveProduct,
     startEditProduct,
     cancelEditProduct,

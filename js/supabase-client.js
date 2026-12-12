@@ -656,6 +656,23 @@ const SupabaseService = (() => {
         ? Math.max(0, Math.floor(Number(productData.stock)))
         : 0;
 
+    const normalizedColors = Array.isArray(productData.colors)
+      ? productData.colors
+          .map(c => {
+            if (typeof c === 'string') {
+              const cleanName = window.CryptoEngine.sanitizeInput(c);
+              return cleanName ? { name: cleanName, hex: '#1C1C1E' } : null;
+            }
+            if (c && c.name) {
+              const cleanName = window.CryptoEngine.sanitizeInput(c.name);
+              const cleanHex = String(c.hex || '#1C1C1E').trim().slice(0, 32);
+              return cleanName ? { name: cleanName, hex: cleanHex } : null;
+            }
+            return null;
+          })
+          .filter(Boolean)
+      : [];
+
     const normalizedProduct = {
       id: productData.id || crypto.randomUUID(),
       name: window.CryptoEngine.sanitizeInput(productData.name),
@@ -666,6 +683,7 @@ const SupabaseService = (() => {
         : null,
       stock: parsedStock,
       sizes: Array.isArray(productData.sizes) ? productData.sizes : [],
+      colors: normalizedColors,
       images: Array.isArray(productData.images) && productData.images.length > 0 ? productData.images : [],
       active: productData.active !== false,
       created_at: productData.created_at || now,
