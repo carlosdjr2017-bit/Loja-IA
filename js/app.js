@@ -1320,15 +1320,150 @@ const App = (() => {
 
   /**
    * ==========================================================================
-   * PRÉ-CHECK-IN DO COMPRADOR (APENAS NOME, TELEFONE E ENDEREÇO -> WHATSAPP)
+   * PRÉ-CHECK-IN DO COMPRADOR (DADOS + PAGAMENTO + TROCO + TOTAL -> WHATSAPP)
    * ==========================================================================
    */
+  function calculateBagTotals() {
+    let totalQty = 0;
+    let totalValue = 0;
+    let hasAllPrices = true;
+    let unpricedCount = 0;
+
+    state.bag.forEach(item => {
+      totalQty += item.qty;
+      const p = item.product.price;
+      if (p !== null && p !== undefined && p !== '' && !isNaN(Number(p)) && Number(p) > 0) {
+        totalValue += Number(p) * item.qty;
+      } else {
+        hasAllPrices = false;
+        unpricedCount += item.qty;
+      }
+    });
+
+    let totalLabel = 'Sob consulta';
+    if (totalValue > 0 && hasAllPrices) {
+      totalLabel = formatCurrency(totalValue);
+    } else if (totalValue > 0 && !hasAllPrices) {
+      totalLabel = `${formatCurrency(totalValue)} (+ ${unpricedCount} ${unpricedCount === 1 ? 'item' : 'itens'} sob consulta)`;
+    }
+
+    return { totalQty, totalValue, hasAllPrices, unpricedCount, totalLabel };
+  }
+
+  function resetPreCheckinPaymentUI() {
+    const payInput = document.getElementById('checkin-payment-method');
+    const needInput = document.getElementById('checkin-needs-change');
+    const amountInput = document.getElementById('checkin-change-amount');
+    const cashBox = document.getElementById('checkin-cash-change-box');
+    const amountWrap = document.getElementById('checkin-change-amount-wrap');
+    const preview = document.getElementById('checkin-change-preview');
+
+    if (payInput) payInput.value = '';
+    if (needInput) needInput.value = '';
+    if (amountInput) amountInput.value = '';
+    if (preview) preview.innerHTML = '';
+    if (cashBox) cashBox.classList.add('hidden');
+    if (amountWrap) amountWrap.classList.add('hidden');
+
+    document.querySelectorAll('.payment-option-btn').forEach(btn => {
+      btn.classList.remove('selected');
+      btn.setAttribute('aria-pressed', 'false');
+    });
+    document.querySelectorAll('.change-choice-btn').forEach(btn => {
+      btn.classList.remove('selected');
+      btn.setAttribute('aria-pressed', 'false');
+    });
+  }
+
+  function selectPaymentMethod(method) {
+    const payInput = document.getElementById('checkin-payment-method');
+    if (payInput) payInput.value = method;
+
+    document.querySelectorAll('.payment-option-btn').forEach(btn => {
+      const isSelected = btn.getAttribute('data-payment') === method;
+      btn.classList.toggle('selected', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+    });
+
+    const cashBox = document.getElementById('checkin-cash-change-box');
+    const amountWrap = document.getElementById('checkin-change-amount-wrap');
+    const needInput = document.getElementById('checkin-needs-change');
+    const amountInput = document.getElementById('checkin-change-amount');
+    const preview = document.getElementById('checkin-change-preview');
+
+    if (method === 'Dinheiro') {
+      if (cashBox) cashBox.classList.remove('hidden');
+    } else {
+      if (cashBox) cashBox.classList.add('hidden');
+      if (amountWrap) amountWrap.classList.add('hidden');
+      if (needInput) needInput.value = '';
+      if (amountInput) amountInput.value = '';
+      if (preview) preview.innerHTML = '';
+      document.querySelectorAll('.change-choice-btn').forEach(btn => {
+        btn.classList.remove('selected');
+        btn.setAttribute('aria-pressed', 'false');
+      });
+    }
+  }
+
+  function selectCashChangeNeed(choice) {
+    const needInput = document.getElementById('checkin-needs-change');
+    if (needInput) needInput.value = choice;
+
+    document.querySelectorAll('.change-choice-btn').forEach(btn => {
+      const isSelected = btn.getAttribute('data-change') === choice;
+      btn.classList.toggle('selected', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+    });
+
+    const amountWrap = document.getElementById('checkin-change-amount-wrap');
+    const amountInput = document.getElementById('checkin-change-amount');
+    const preview = document.getElementById('checkin-change-preview');
+
+    if (choice === 'sim') {
+      if (amountWrap) amountWrap.classList.remove('hidden');
+      if (amountInput) setTimeout(() => amountInput.focus(), 60);
+      updateCashChangePreview();
+    } else {
+      if (amountWrap) amountWrap.classList.add('hidden');
+      if (amountInput) amountInput.value = '';
+      if (preview) preview.innerHTML = '';
+    }
+  }
+
+  function updateCashChangePreview() {
+    const amountInput = document.getElementById('checkin-change-amount');
+    const preview = document.getElementById('checkin-change-preview');
+    if (!amountInput || !preview) return;
+
+    const raw = String(amountInput.value || '').replace(',', '.').trim();
+    const val = Number(raw);
+    if (!raw || isNaN(val) || val <= 0) {
+      preview.innerHTML = '';
+      return;
+    }
+
+    const totals = calculateBagTotals();
+    if (totals.totalValue > 0) {
+      if (val < totals.totalValue) {
+        preview.innerHTML = `<span style="color: var(--system-red); font-weight: 700;">⚠️ O valor informado (${formatCurrency(val)}) é menor que o total da compra (${formatCurrency(totals.totalValue)}).</span>`;
+      } else if (val === totals.totalValue) {
+        preview.innerHTML = `<span style="color: var(--system-green); font-weight: 700;">✅ Valor exato — sem necessidade de troco.</span>`;
+      } else {
+        preview.innerHTML = `<span style="color: var(--system-green); font-weight: 700;">💵 Troco estimado a devolver: ${formatCurrency(val - totals.totalValue)}</span>`;
+      }
+    } else {
+      preview.innerHTML = `<span class="text-secondary">💵 Troco solicitado para <strong>${formatCurrency(val)}</strong>.</span>`;
+    }
+  }
+
   async function openPreCheckinModal() {
     if (state.bag.length === 0) {
       showToast('Selecione pelo menos um produto na vitrine primeiro.');
       return;
     }
 
+    resetPreCheckinPaymentUI();
     renderPreCheckinItems();
 
     const savedProfile = await window.CryptoEngine.getSecureStorage(SAVED_CHECKIN_USER_KEY, null);
@@ -1346,8 +1481,8 @@ const App = (() => {
     if (!listContainer) return;
 
     listContainer.innerHTML = state.bag.map((item, idx) => {
-      const priceStr = (state.settings.show_prices && item.product.price)
-        ? ` • ${formatCurrency(item.product.price * item.qty)}`
+      const priceStr = (item.product.price !== null && item.product.price !== undefined && item.product.price !== '' && !isNaN(Number(item.product.price)))
+        ? ` • ${formatCurrency(Number(item.product.price) * item.qty)}`
         : '';
       const catMeta = getCategoryMeta(item.product.category);
       const sizeLabel = catMeta.sizeLabel || 'Tamanho';
@@ -1367,6 +1502,20 @@ const App = (() => {
         </div>
       `;
     }).join('');
+
+    const totalBox = document.getElementById('checkin-total-summary');
+    if (totalBox) {
+      const totals = calculateBagTotals();
+      totalBox.innerHTML = `
+        <div>
+          <div class="checkin-total-label">💰 Valor Total da Compra</div>
+          <div class="checkin-total-sub">${totals.totalQty} ${totals.totalQty === 1 ? 'item selecionado' : 'itens selecionados'}</div>
+        </div>
+        <div class="checkin-total-value">${escapeHtml(totals.totalLabel)}</div>
+      `;
+    }
+
+    updateCashChangePreview();
   }
 
   async function handlePreCheckinSubmit(event) {
@@ -1375,11 +1524,56 @@ const App = (() => {
     const name = window.CryptoEngine.sanitizeInput(document.getElementById('checkin-name').value);
     const phone = window.CryptoEngine.sanitizeInput(document.getElementById('checkin-phone').value);
     const address = window.CryptoEngine.sanitizeInput(document.getElementById('checkin-address').value);
+    const paymentMethod = (document.getElementById('checkin-payment-method')?.value || '').trim();
+    const needsChange = (document.getElementById('checkin-needs-change')?.value || '').trim();
+    const changeAmountRaw = String(document.getElementById('checkin-change-amount')?.value || '').replace(',', '.').trim();
     const lgpdConsent = document.getElementById('checkin-lgpd-consent').checked;
 
     if (!name || !phone || !address) {
       showToast('Preencha seu Nome, Telefone e Endereço para continuar.');
       return;
+    }
+
+    const allowedPayments = ['Crédito', 'Débito', 'Dinheiro', 'Pix'];
+    if (!allowedPayments.includes(paymentMethod)) {
+      showToast('Selecione a forma de pagamento (Crédito, Débito, Dinheiro ou Pix).');
+      const payGroup = document.getElementById('checkin-payment-group');
+      if (payGroup) payGroup.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const totals = calculateBagTotals();
+    let cashChangeLine = '';
+
+    if (paymentMethod === 'Dinheiro') {
+      if (needsChange !== 'sim' && needsChange !== 'nao') {
+        showToast('Informe se precisa de troco (Sim ou Não) para pagamento em Dinheiro.');
+        const cashBox = document.getElementById('checkin-cash-change-box');
+        if (cashBox) cashBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+
+      if (needsChange === 'nao') {
+        cashChangeLine = `• *Troco:* Não precisa de troco`;
+      } else {
+        const changeVal = Number(changeAmountRaw);
+        if (!changeAmountRaw || isNaN(changeVal) || changeVal <= 0) {
+          showToast('Informe para quanto precisa de troco (em R$).');
+          const amountEl = document.getElementById('checkin-change-amount');
+          if (amountEl) amountEl.focus();
+          return;
+        }
+        if (totals.totalValue > 0 && changeVal < totals.totalValue) {
+          showToast(`O valor para troco deve ser maior ou igual ao total da compra (${formatCurrency(totals.totalValue)}).`);
+          const amountEl = document.getElementById('checkin-change-amount');
+          if (amountEl) amountEl.focus();
+          return;
+        }
+        const diffPart = totals.totalValue > 0 && changeVal > totals.totalValue
+          ? ` (Troco a devolver: ${formatCurrency(changeVal - totals.totalValue)})`
+          : '';
+        cashChangeLine = `• *Troco:* Sim, troco para *${formatCurrency(changeVal)}*${diffPart}`;
+      }
     }
 
     if (!lgpdConsent) {
@@ -1401,19 +1595,29 @@ const App = (() => {
       const colorPart = item.color && item.color.name
         ? ` | Cor: *${item.color.name}*`
         : '';
-      const pricePart = (state.settings.show_prices && item.product.price)
-        ? ` | Valor: ${formatCurrency(item.product.price * item.qty)}`
+      const hasPrice = item.product.price !== null && item.product.price !== undefined && item.product.price !== '' && !isNaN(Number(item.product.price));
+      const pricePart = hasPrice
+        ? ` | Valor: ${formatCurrency(Number(item.product.price) * item.qty)}`
         : '';
       return `${i + 1}. *${item.product.name}* (${item.qty}x)\n   • ${catType}: *${item.size}*${colorPart}${pricePart}`;
     }).join('\n\n');
 
     const greeting = state.settings.whatsapp_greeting || `Olá! Gostaria de confirmar meu pedido na *${state.settings.store_name}*:`;
 
+    const paymentLines = [`💳 *FORMA DE PAGAMENTO:* *${paymentMethod}*`];
+    if (cashChangeLine) {
+      paymentLines.push(cashChangeLine);
+    }
+
     const messageLines = [
       greeting,
       ``,
       `🛍️ *ITENS ESCOLHIDOS:*`,
       itemsLines,
+      ``,
+      `💰 *VALOR TOTAL DA COMPRA:* *${totals.totalLabel}*`,
+      ``,
+      ...paymentLines,
       ``,
       `📋 *MEUS DADOS DE PRÉ-CHECK-IN:*`,
       `• *Nome:* ${name}`,
@@ -1440,6 +1644,7 @@ const App = (() => {
     }
 
     closeModal('pre-checkin-modal');
+    resetPreCheckinPaymentUI();
     state.bag = [];
     renderBagBar();
     renderCatalog();
@@ -2661,8 +2866,11 @@ const App = (() => {
           <div style="background: #DCF8C6; color: #111; padding: 16px; border-radius: 16px; font-size: 14px; line-height: 1.5; box-shadow: var(--shadow-sm);">
             <strong>${escapeHtml(s.whatsapp_greeting || 'Olá! Vi a vitrine online e gostaria de confirmar meu pedido:')}</strong><br/><br/>
             🛍️ <strong>ITENS ESCOLHIDOS:</strong><br/>
-            1. <strong>Chinelo Nuvem Slide</strong> (1x)<br/>
-            &nbsp;&nbsp;&nbsp;• Numeração: <strong>39/40</strong> | Valor: R$ 69,90<br/><br/>
+            1. <strong>Chinelo Nuvem Slide</strong> (2x)<br/>
+            &nbsp;&nbsp;&nbsp;• Numeração: <strong>39/40</strong> | Cor: <strong>Preto</strong> | Valor: R$ 139,80<br/><br/>
+            💰 <strong>VALOR TOTAL DA COMPRA:</strong> <strong>R$ 139,80</strong><br/><br/>
+            💳 <strong>FORMA DE PAGAMENTO:</strong> <strong>Dinheiro</strong><br/>
+            • <strong>Troco:</strong> Sim, troco para <strong>R$ 150,00</strong> (Troco a devolver: R$ 10,20)<br/><br/>
             📋 <strong>MEUS DADOS DE PRÉ-CHECK-IN:</strong><br/>
             • <strong>Nome:</strong> Maria Silva<br/>
             • <strong>Telefone:</strong> (11) 99999-0000<br/>
@@ -4959,6 +5167,9 @@ service cloud.firestore {
     addToBag,
     removeFromBag,
     openPreCheckinModal,
+    selectPaymentMethod,
+    selectCashChangeNeed,
+    updateCashChangePreview,
     handlePreCheckinSubmit,
     openAdminModal,
     toggleAdminPasswordVisibility,

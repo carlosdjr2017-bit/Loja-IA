@@ -3132,3 +3132,127 @@ h1, h2, h3, h4, .brand-name, .hero-title, .dg-section-title, .sheet-title {
 .uploaded-photo-move button:hover {
   background: var(--brand-accent);
 }
+
+/* ============================================================================
+   PRÉ-CHECK-IN: VALOR TOTAL, FORMA DE PAGAMENTO E TROCO OBRIGATÓRIOS
+   ============================================================================ */
+.checkin-total-box {
+  margin-top: 10px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: rgba(var(--brand-accent-rgb), 0.1);
+  border: 1.5px solid rgba(var(--brand-accent-rgb), 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.checkin-total-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--label-primary);
+}
+
+.checkin-total-sub {
+  font-size: 11px;
+  color: var(--label-secondary);
+}
+
+.checkin-total-value {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--brand-accent);
+}
+
+.payment-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+@media (min-width: 520px) {
+  .payment-options-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.payment-option-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 62px;
+  padding: 10px 8px;
+  border-radius: 14px;
+  border: 1.5px solid var(--separator);
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.payment-option-btn:hover {
+  border-color: var(--brand-accent);
+  transform: translateY(-1px);
+}
+
+.payment-option-btn.selected {
+  border-color: var(--brand-accent);
+  background: rgba(var(--brand-accent-rgb), 0.14);
+  color: var(--brand-accent);
+  box-shadow: 0 0 0 2px rgba(var(--brand-accent-rgb), 0.22);
+}
+
+.payment-option-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.cash-change-box {
+  margin-bottom: var(--space-4);
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--bg-tertiary);
+  border: 1.5px solid rgba(var(--brand-accent-rgb), 0.25);
+  animation: modalSheetIn 0.18s var(--ease-out);
+}
+
+.cash-change-box.hidden,
+#checkin-change-amount-wrap.hidden {
+  display: none !important;
+}
+
+.change-choice-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.change-choice-btn {
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--separator);
+  background: var(--bg-secondary);
+  color: var(--label-primary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.change-choice-btn:hover {
+  border-color: var(--brand-accent);
+}
+
+.change-choice-btn.selected {
+  border-color: var(--brand-accent);
+  background: rgba(var(--brand-accent-rgb), 0.14);
+  color: var(--brand-accent);
+  box-shadow: 0 0 0 2px rgba(var(--brand-accent-rgb), 0.2);
+}
