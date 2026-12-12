@@ -16,6 +16,7 @@ const SupabaseService = (() => {
   const LOCAL_PRODUCTS_KEY = 'hig_catalog_products_enc';
   const LOCAL_SETTINGS_KEY = 'hig_store_settings_enc';
   const LOCAL_LGPD_LOGS_KEY = 'hig_lgpd_audit_logs_enc';
+  const LOCAL_METRICS_KEY = 'hig_store_metrics_enc';
 
   let supabaseClient = null;
   let currentConfig = { url: '', anonKey: '' };
@@ -39,6 +40,13 @@ const SupabaseService = (() => {
       sizeLabel: 'Tamanho',
       defaultSizes: ['PP', 'P', 'M', 'G', 'GG', 'XG']
     }
+  ];
+
+  const DEFAULT_BENEFITS = [
+    { id: 'b1', icon: '💬', image: '', title: 'Pedido Fácil no WhatsApp', subtitle: 'Escolha aqui e confirme direto no chat', action: 'whatsapp' },
+    { id: 'b2', icon: '👟', image: '', title: 'Numeração & Tamanho', subtitle: 'Reserve sua medida exata na vitrine', action: 'none' },
+    { id: 'b3', icon: '🚚', image: '', title: 'Entrega Combinada', subtitle: 'Atendimento e entrega rápida', action: 'none' },
+    { id: 'b4', icon: '🛡️', image: '', title: 'LGPD & Criptografia AES-256', subtitle: 'Dados protegidos de ponta a ponta', action: 'lgpd' }
   ];
 
   const DEFAULT_SETTINGS = {
@@ -78,7 +86,17 @@ const SupabaseService = (() => {
     show_footer: true,
     show_prices: true,
     allow_multiple_items: true,
+    dept_frame_shape: 'circle',   // 'circle' | 'squircle' | 'square' | 'portrait' | 'frameless'
+    dept_frame_border: 'solid',   // 'solid' | 'accent' | 'double' | 'glass' | 'none'
+    dept_icon_size: 'md',         // 'sm' | 'md' | 'lg'
+    all_category_icon: '🛍️',
+    all_category_image: '',
     categories: DEFAULT_CATEGORIES,
+    benefits_card_style: 'card',    // 'card' | 'glass' | 'accent' | 'minimal'
+    benefits_icon_shape: 'circle',  // 'circle' | 'squircle' | 'square' | 'frameless'
+    benefits_icon_border: 'soft',   // 'soft' | 'accent' | 'double' | 'glass' | 'none'
+    benefits_icon_size: 'md',       // 'sm' | 'md' | 'lg'
+    benefits_items: DEFAULT_BENEFITS,
     admin_pin_hash: '',
     dpo_contact: 'privacidade@loja.com.br'
   };
@@ -319,25 +337,139 @@ const SupabaseService = (() => {
 
   const SAME_AS_LEFT_TOKEN = '__SAME_AS_LEFT__';
   const LOCAL_MEDIA_ONLY_TOKEN = '__LOCAL_IDB_MEDIA__';
-  const FIRESTORE_MAX_SAFE_BYTES = 920 * 1024; // Limite seguro abaixo de 1 MB do Firestore
+  const FIRESTORE_MEDIA_PREFIX = '__FS_MEDIA__:';
+  const FIRESTORE_CHUNK_SIZE = 620 * 1024; // 620 KB por bloco (bem abaixo do limite de 1 MB por doc no Firestore)
+  const FIRESTORE_EXTERNALIZE_THRESHOLD = 180 * 1024; // Mídias > 180 KB vão para coleção dedicada store_media
+  const MEDIA_FIELDS = ['hero_side_left', 'hero_side_right', 'hero_bg_image'];
+
+  /**
+   * Salva uma mídia (GIF / Vídeo / Foto) em blocos na coleção `store_media` do Firestore
+   * para sincronizar perfeitamente entre computador, celular e Cloudflare sem limite de 1 MB.
+   */
+  async function saveChunkedMediaToFirestore(mediaKey, dataUrl) {
+    if (!isFirebaseConnected() || !dataUrl) return null;
+    const version = String(Date.now());
+    const totalChunks = Math.ceil(dataUrl.length / FIRESTORE_CHUNK_SIZE);
+    const keyParam = `?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const baseUrl = getFirestoreBaseUrl();
+
+    // Envia todos os blocos em paralelo
+    const chunkPromises = [];
+    for (let i = 0; i < totalChunks; i++) {
+      const slice = dataUrl.slice(i * FIRESTORE_CHUNK_SIZE, (i + 1) * FIRESTORE_CHUNK_SIZE);
+      chunkPromises.push(
+        fetch(`${baseUrl}/store_media/${encodeURIComponent(`${mediaKey}__c${i}`)}${keyParam}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(toFirestoreDoc({
+            media_key: mediaKey,
+            chunk_index: i,
+            version,
+            data: slice
+          }))
+        })
+      );
+    }
+
+    const chunkResponses = await Promise.all(chunkPromises);
+    if (chunkResponses.some(r => !r.ok)) {
+      throw new Error(`Falha ao enviar blocos de mídia (${mediaKey}) para o Firebase.`);
+    }
+
+    // Grava o manifesto da mídia
+    const manifestRes = await fetch(`${baseUrl}/store_media/${encodeURIComponent(mediaKey)}${keyParam}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(toFirestoreDoc({
+        media_key: mediaKey,
+        total_chunks: totalChunks,
+        version,
+        updated_at: new Date().toISOString()
+      }))
+    });
+
+    if (!manifestRes.ok) {
+      throw new Error(`Falha ao salvar manifesto de mídia (${mediaKey}).`);
+    }
+
+    return `${FIRESTORE_MEDIA_PREFIX}${mediaKey}:${version}`;
+  }
+
+  /**
+   * Baixa e remonta uma mídia sincronizada na coleção `store_media` do Firestore
+   */
+  async function loadChunkedMediaFromFirestore(pointerStr) {
+    if (!isFirebaseConnected() || !pointerStr || !pointerStr.startsWith(FIRESTORE_MEDIA_PREFIX)) {
+      return null;
+    }
+
+    const body = pointerStr.slice(FIRESTORE_MEDIA_PREFIX.length);
+    const [mediaKey, expectedVersion] = body.split(':');
+    if (!mediaKey) return null;
+
+    // Verifica cache local em IndexedDB primeiro para carregamento instantâneo
+    const cacheKey = `hig_media_cache_${mediaKey}`;
+    const cached = await window.CryptoEngine.getSecureStorage(cacheKey, null);
+    if (cached && cached.version === expectedVersion && cached.data) {
+      return cached.data;
+    }
+
+    try {
+      const keyParam = `?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+      const baseUrl = getFirestoreBaseUrl();
+
+      const manifestRes = await fetch(`${baseUrl}/store_media/${encodeURIComponent(mediaKey)}${keyParam}`);
+      if (!manifestRes.ok) return cached ? cached.data : null;
+
+      const manifestDoc = fromFirestoreDoc(await manifestRes.json());
+      if (!manifestDoc || !manifestDoc.total_chunks) return cached ? cached.data : null;
+
+      const totalChunks = Number(manifestDoc.total_chunks);
+      const chunkFetches = [];
+      for (let i = 0; i < totalChunks; i++) {
+        chunkFetches.push(
+          fetch(`${baseUrl}/store_media/${encodeURIComponent(`${mediaKey}__c${i}`)}${keyParam}`)
+            .then(r => (r.ok ? r.json() : null))
+            .then(d => fromFirestoreDoc(d))
+        );
+      }
+
+      const chunks = await Promise.all(chunkFetches);
+      if (chunks.some(c => !c || typeof c.data !== 'string')) {
+        return cached ? cached.data : null;
+      }
+
+      chunks.sort((a, b) => Number(a.chunk_index) - Number(b.chunk_index));
+      const fullDataUrl = chunks.map(c => c.data).join('');
+
+      await window.CryptoEngine.setSecureStorage(cacheKey, {
+        version: expectedVersion || manifestDoc.version,
+        data: fullDataUrl
+      });
+
+      return fullDataUrl;
+    } catch (err) {
+      console.warn(`[Firebase] Erro ao baixar mídia sincronizada ${mediaKey}:`, err);
+      return cached ? cached.data : null;
+    }
+  }
 
   function normalizeSettings(raw, localBackup = null) {
     const merged = { ...getDefaultSettings(), ...(raw || {}) };
     if (!Array.isArray(merged.categories) || merged.categories.length === 0) {
       merged.categories = JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
     }
+    if (!Array.isArray(merged.benefits_items) || merged.benefits_items.length === 0) {
+      merged.benefits_items = JSON.parse(JSON.stringify(DEFAULT_BENEFITS));
+    }
 
-    // Restaura mídia pesada salva no cofre local IndexedDB caso o documento na nuvem use marcador leve
+    // Restaura mídia pesada salva no cofre local IndexedDB caso exista marcador legado
     if (localBackup) {
-      if (merged.hero_side_left === LOCAL_MEDIA_ONLY_TOKEN && localBackup.hero_side_left) {
-        merged.hero_side_left = localBackup.hero_side_left;
-      }
-      if (merged.hero_side_right === LOCAL_MEDIA_ONLY_TOKEN && localBackup.hero_side_right) {
-        merged.hero_side_right = localBackup.hero_side_right;
-      }
-      if (merged.hero_bg_image === LOCAL_MEDIA_ONLY_TOKEN && localBackup.hero_bg_image) {
-        merged.hero_bg_image = localBackup.hero_bg_image;
-      }
+      MEDIA_FIELDS.forEach(field => {
+        if (merged[field] === LOCAL_MEDIA_ONLY_TOKEN && localBackup[field]) {
+          merged[field] = localBackup[field];
+        }
+      });
     }
 
     // Expande referência deduplicada do lado direito
@@ -366,8 +498,20 @@ const SupabaseService = (() => {
     return copy;
   }
 
+  async function resolveCloudMediaPointers(parsedObj) {
+    const resolved = { ...parsedObj };
+    for (const field of MEDIA_FIELDS) {
+      if (typeof resolved[field] === 'string' && resolved[field].startsWith(FIRESTORE_MEDIA_PREFIX)) {
+        const mediaData = await loadChunkedMediaFromFirestore(resolved[field]);
+        if (mediaData) {
+          resolved[field] = mediaData;
+        }
+      }
+    }
+    return resolved;
+  }
+
   async function getSettings() {
-    // Lê o cofre local primeiro (sem sobrescrever nada) para preservar mídias locais de alta capacidade
     const localRaw = await window.CryptoEngine.getSecureStorage(LOCAL_SETTINGS_KEY, null);
     const localNormalized = localRaw ? normalizeSettings(localRaw) : null;
 
@@ -379,7 +523,8 @@ const SupabaseService = (() => {
           const doc = await res.json();
           const parsed = fromFirestoreDoc(doc);
           if (parsed) {
-            const merged = normalizeSettings(parsed, localNormalized);
+            const hydrated = await resolveCloudMediaPointers(parsed);
+            const merged = normalizeSettings(hydrated, localNormalized);
             await window.CryptoEngine.setSecureStorage(LOCAL_SETTINGS_KEY, compactSettingsForStorage(merged));
             return merged;
           }
@@ -420,39 +565,35 @@ const SupabaseService = (() => {
 
     const compacted = compactSettingsForStorage(merged);
 
-    // 1. Salva a versão completa (já deduplicada) no Cofre Criptografado IndexedDB (sem estourar localStorage!)
+    // 1. Salva a versão completa (já deduplicada) no Cofre Criptografado IndexedDB
     await window.CryptoEngine.setSecureStorage(LOCAL_SETTINGS_KEY, compacted);
 
-    // 2. Sincroniza com o Firebase Firestore respeitando o limite de 1 MB por documento
+    // 2. Sincroniza com o Firebase Firestore (externalizando GIFs/vídeos grandes em blocos na coleção store_media)
     if (isFirebaseConnected()) {
-      let cloudPayload = { ...compacted };
-      let serializedBody = JSON.stringify(toFirestoreDoc(cloudPayload));
+      const cloudPayload = { ...compacted };
 
-      if (serializedBody.length > FIRESTORE_MAX_SAFE_BYTES) {
-        // Se uma mídia pesada ultrapassar o limite de 1 MB do Firestore, salva todas as
-        // configurações e mantém a mídia pesada intacta no Cofre IndexedDB local
-        if (cloudPayload.hero_side_right && cloudPayload.hero_side_right.startsWith('data:')) {
-          cloudPayload.hero_side_right = LOCAL_MEDIA_ONLY_TOKEN;
+      for (const field of MEDIA_FIELDS) {
+        const val = cloudPayload[field];
+        if (typeof val === 'string' && val.startsWith('data:') && val.length > FIRESTORE_EXTERNALIZE_THRESHOLD) {
+          try {
+            const pointer = await saveChunkedMediaToFirestore(field, val);
+            if (pointer) {
+              cloudPayload[field] = pointer;
+              const version = pointer.split(':').pop();
+              await window.CryptoEngine.setSecureStorage(`hig_media_cache_${field}`, { version, data: val });
+            }
+          } catch (err) {
+            console.warn(`[Firebase] Fallback local para mídia ${field}:`, err);
+            cloudPayload[field] = LOCAL_MEDIA_ONLY_TOKEN;
+            merged._cloudMediaNote = true;
+          }
         }
-        serializedBody = JSON.stringify(toFirestoreDoc(cloudPayload));
-
-        if (serializedBody.length > FIRESTORE_MAX_SAFE_BYTES && cloudPayload.hero_side_left && cloudPayload.hero_side_left.startsWith('data:')) {
-          cloudPayload.hero_side_left = LOCAL_MEDIA_ONLY_TOKEN;
-          serializedBody = JSON.stringify(toFirestoreDoc(cloudPayload));
-        }
-
-        if (serializedBody.length > FIRESTORE_MAX_SAFE_BYTES && cloudPayload.hero_bg_image && cloudPayload.hero_bg_image.startsWith('data:')) {
-          cloudPayload.hero_bg_image = LOCAL_MEDIA_ONLY_TOKEN;
-          serializedBody = JSON.stringify(toFirestoreDoc(cloudPayload));
-        }
-
-        merged._cloudMediaNote = true;
       }
 
       const res = await fetch(`${getFirestoreBaseUrl()}/store_settings/default?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: serializedBody
+        body: JSON.stringify(toFirestoreDoc(cloudPayload))
       });
       if (!res.ok) {
         console.warn('[Firebase] Aviso ao gravar store_settings:', res.status);
@@ -510,6 +651,11 @@ const SupabaseService = (() => {
     const isEdit = Boolean(productData.id);
     const now = new Date().toISOString();
 
+    const parsedStock =
+      productData.stock !== undefined && productData.stock !== null && productData.stock !== '' && !isNaN(Number(productData.stock))
+        ? Math.max(0, Math.floor(Number(productData.stock)))
+        : 0;
+
     const normalizedProduct = {
       id: productData.id || crypto.randomUUID(),
       name: window.CryptoEngine.sanitizeInput(productData.name),
@@ -518,6 +664,7 @@ const SupabaseService = (() => {
       price: productData.price !== null && productData.price !== '' && !isNaN(Number(productData.price))
         ? Number(productData.price)
         : null,
+      stock: parsedStock,
       sizes: Array.isArray(productData.sizes) ? productData.sizes : [],
       images: Array.isArray(productData.images) && productData.images.length > 0 ? productData.images : [],
       active: productData.active !== false,
@@ -603,6 +750,244 @@ const SupabaseService = (() => {
     return entry;
   }
 
+  /**
+   * ==========================================================================
+   * CONTROLE DE ESTOQUE (BAIXA AUTOMÁTICA AO FINALIZAR NO WHATSAPP)
+   * ==========================================================================
+   */
+  async function updateProductStock(productId, newStock) {
+    const products = await getProducts();
+    const target = products.find(p => p.id === productId);
+    if (!target) return null;
+
+    const safeStock = Math.max(0, Math.floor(Number(newStock) || 0));
+    const updatedProduct = {
+      ...target,
+      stock: safeStock,
+      updated_at: new Date().toISOString()
+    };
+
+    const updatedList = products.map(p => (p.id === productId ? updatedProduct : p));
+    await window.CryptoEngine.setSecureStorage(LOCAL_PRODUCTS_KEY, updatedList);
+
+    if (isFirebaseConnected()) {
+      try {
+        await fetch(`${getFirestoreBaseUrl()}/products/${encodeURIComponent(productId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(toFirestoreDoc(updatedProduct))
+        });
+      } catch (err) {
+        console.warn('[Firebase] Aviso ao atualizar estoque:', err);
+      }
+    }
+
+    if (isConnected()) {
+      try {
+        await supabaseClient.from('products').upsert(updatedProduct);
+      } catch (err) {
+        console.warn('[Supabase] Aviso ao atualizar estoque:', err);
+      }
+    }
+
+    return updatedProduct;
+  }
+
+  async function decrementStockBatch(bagItems) {
+    if (!Array.isArray(bagItems) || bagItems.length === 0) return [];
+    const products = await getProducts();
+
+    // Soma quantidades por produto (caso o cliente tenha escolhido 2 tamanhos do mesmo item)
+    const qtyByProduct = {};
+    bagItems.forEach(item => {
+      if (item && item.product && item.product.id) {
+        const pid = item.product.id;
+        qtyByProduct[pid] = (qtyByProduct[pid] || 0) + (Number(item.qty) || 1);
+      }
+    });
+
+    const changedProducts = [];
+    const now = new Date().toISOString();
+
+    const updatedList = products.map(prod => {
+      const deduct = qtyByProduct[prod.id];
+      if (!deduct) return prod;
+      const currentStock = typeof prod.stock === 'number' && !isNaN(prod.stock) ? prod.stock : 0;
+      const nextStock = Math.max(0, currentStock - deduct);
+      const updated = { ...prod, stock: nextStock, updated_at: now };
+      changedProducts.push(updated);
+      return updated;
+    });
+
+    if (changedProducts.length === 0) return products;
+
+    await window.CryptoEngine.setSecureStorage(LOCAL_PRODUCTS_KEY, updatedList);
+
+    if (isFirebaseConnected()) {
+      await Promise.all(
+        changedProducts.map(prod =>
+          fetch(`${getFirestoreBaseUrl()}/products/${encodeURIComponent(prod.id)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(toFirestoreDoc(prod))
+          }).catch(err => console.warn('[Firebase] Erro ao dar baixa no estoque:', err))
+        )
+      );
+    }
+
+    if (isConnected()) {
+      await Promise.all(
+        changedProducts.map(prod =>
+          supabaseClient.from('products').upsert(prod).catch(() => {})
+        )
+      );
+    }
+
+    return updatedList;
+  }
+
+  /**
+   * ==========================================================================
+   * MÉTRICAS DA VITRINE (TOP 10 PEDIDOS WHATSAPP + TOP 10 MAIS CLICADOS/VISTOS)
+   * ==========================================================================
+   */
+  const DEFAULT_METRICS = {
+    total_whatsapp_orders: 0,
+    total_clicks: 0,
+    products: {},
+    updated_at: ''
+  };
+
+  async function getMetrics() {
+    if (isFirebaseConnected()) {
+      try {
+        const res = await fetch(`${getFirestoreBaseUrl()}/store_metrics/summary?key=${encodeURIComponent(firebaseConfig.apiKey)}`);
+        if (res.ok) {
+          const parsed = fromFirestoreDoc(await res.json());
+          if (parsed) {
+            const merged = {
+              total_whatsapp_orders: Number(parsed.total_whatsapp_orders) || 0,
+              total_clicks: Number(parsed.total_clicks) || 0,
+              products: parsed.products && typeof parsed.products === 'object' ? parsed.products : {},
+              updated_at: parsed.updated_at || ''
+            };
+            await window.CryptoEngine.setSecureStorage(LOCAL_METRICS_KEY, merged);
+            return merged;
+          }
+        }
+      } catch (err) {
+        console.warn('[Firebase] Usando métricas locais:', err);
+      }
+    }
+
+    const local = await window.CryptoEngine.getSecureStorage(LOCAL_METRICS_KEY, DEFAULT_METRICS);
+    return {
+      total_whatsapp_orders: Number(local?.total_whatsapp_orders) || 0,
+      total_clicks: Number(local?.total_clicks) || 0,
+      products: local?.products && typeof local.products === 'object' ? local.products : {},
+      updated_at: local?.updated_at || ''
+    };
+  }
+
+  async function saveMetrics(metricsObj) {
+    const clean = {
+      total_whatsapp_orders: Number(metricsObj.total_whatsapp_orders) || 0,
+      total_clicks: Number(metricsObj.total_clicks) || 0,
+      products: metricsObj.products || {},
+      updated_at: new Date().toISOString()
+    };
+
+    await window.CryptoEngine.setSecureStorage(LOCAL_METRICS_KEY, clean);
+
+    if (isFirebaseConnected()) {
+      try {
+        await fetch(`${getFirestoreBaseUrl()}/store_metrics/summary?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(toFirestoreDoc(clean))
+        });
+      } catch (err) {
+        console.warn('[Firebase] Aviso ao salvar métricas:', err);
+      }
+    }
+
+    return clean;
+  }
+
+  async function recordProductClick(product) {
+    if (!product || !product.id) return;
+    try {
+      const metrics = await getMetrics();
+      const pid = product.id;
+      const existing = metrics.products[pid] || {
+        id: pid,
+        name: product.name || 'Produto',
+        category: product.category || '',
+        orders: 0,
+        units: 0,
+        clicks: 0
+      };
+
+      metrics.total_clicks = (Number(metrics.total_clicks) || 0) + 1;
+      metrics.products[pid] = {
+        ...existing,
+        name: product.name || existing.name,
+        category: product.category || existing.category,
+        clicks: (Number(existing.clicks) || 0) + 1,
+        last_click_at: new Date().toISOString()
+      };
+
+      await saveMetrics(metrics);
+    } catch (err) {
+      console.warn('[Metrics] Aviso ao registrar clique:', err);
+    }
+  }
+
+  async function recordOrderMetrics(bagItems) {
+    if (!Array.isArray(bagItems) || bagItems.length === 0) return;
+    try {
+      const metrics = await getMetrics();
+      metrics.total_whatsapp_orders = (Number(metrics.total_whatsapp_orders) || 0) + 1;
+      const now = new Date().toISOString();
+
+      bagItems.forEach(item => {
+        if (!item || !item.product || !item.product.id) return;
+        const prod = item.product;
+        const pid = prod.id;
+        const qty = Number(item.qty) || 1;
+        const existing = metrics.products[pid] || {
+          id: pid,
+          name: prod.name || 'Produto',
+          category: prod.category || '',
+          orders: 0,
+          units: 0,
+          clicks: 0
+        };
+
+        metrics.products[pid] = {
+          ...existing,
+          name: prod.name || existing.name,
+          category: prod.category || existing.category,
+          orders: (Number(existing.orders) || 0) + 1,
+          units: (Number(existing.units) || 0) + qty,
+          last_order_at: now
+        };
+      });
+
+      await saveMetrics(metrics);
+    } catch (err) {
+      console.warn('[Metrics] Aviso ao registrar métricas do pedido:', err);
+    }
+  }
+
+  async function resetMetrics() {
+    return saveMetrics({
+      total_whatsapp_orders: 0,
+      total_clicks: 0,
+      products: {}
+    });
+  }
+
   return {
     init,
     getDefaultSettings,
@@ -618,6 +1003,12 @@ const SupabaseService = (() => {
     getProducts,
     saveProduct,
     deleteProduct,
+    updateProductStock,
+    decrementStockBatch,
+    getMetrics,
+    recordProductClick,
+    recordOrderMetrics,
+    resetMetrics,
     recordLgpdConsent
   };
 })();

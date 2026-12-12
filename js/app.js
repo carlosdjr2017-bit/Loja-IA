@@ -84,6 +84,60 @@ const App = (() => {
   ];
 
   const CATEGORY_EMOJIS = ['🩴', '👕', '👟', '👗', '👜', '🧢', '🕶️', '🩳', '🧦', '💍', '🎁', '✨'];
+  const BENEFIT_EMOJIS = ['💬', '👟', '🚚', '🛡️', '💳', '⚡', '🎁', '⭐', '🏷️', '❤️', '🔒', '✨'];
+
+  function getBenefits() {
+    if (Array.isArray(state.settings.benefits_items) && state.settings.benefits_items.length > 0) {
+      return state.settings.benefits_items;
+    }
+    return [
+      { id: 'b1', icon: '💬', image: '', title: 'Pedido Fácil no WhatsApp', subtitle: 'Escolha aqui e confirme direto no chat', action: 'whatsapp' },
+      { id: 'b2', icon: '👟', image: '', title: 'Numeração & Tamanho', subtitle: 'Reserve sua medida exata na vitrine', action: 'none' },
+      { id: 'b3', icon: '🚚', image: '', title: 'Entrega Combinada', subtitle: state.settings.store_city || 'Atendimento e entrega rápida', action: 'none' },
+      { id: 'b4', icon: '🛡️', image: '', title: 'LGPD & Criptografia AES-256', subtitle: 'Dados protegidos de ponta a ponta', action: 'lgpd' }
+    ];
+  }
+
+  function renderBenefitsBar() {
+    const grid = document.getElementById('benefits-grid');
+    if (!grid) return;
+
+    const s = state.settings;
+    const cardStyle = s.benefits_card_style || 'card';
+    const iconShape = s.benefits_icon_shape || 'circle';
+    const iconBorder = s.benefits_icon_border || 'soft';
+    const iconSize = s.benefits_icon_size || 'md';
+
+    grid.className = `dg-benefits-grid card-style-${cardStyle} icon-shape-${iconShape} icon-border-${iconBorder} icon-size-${iconSize}`;
+
+    const cleanPhone = (s.whatsapp_number || '').replace(/\D/g, '');
+    const waUrl = cleanPhone
+      ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Olá! Estou visitando a vitrine da ${s.store_name} e gostaria de tirar uma dúvida.`)}`
+      : '';
+
+    const items = getBenefits();
+    grid.innerHTML = items.map(item => {
+      const visual = item.image
+        ? `<img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" />`
+        : escapeHtml(item.icon || '✨');
+
+      const inner = `
+        <span class="dg-benefit-icon-frame">${visual}</span>
+        <div>
+          <div class="dg-benefit-title">${escapeHtml(item.title)}</div>
+          ${item.subtitle ? `<div class="dg-benefit-sub">${escapeHtml(item.subtitle)}</div>` : ''}
+        </div>
+      `;
+
+      if (item.action === 'lgpd') {
+        return `<button type="button" class="dg-benefit-item dg-benefit-clickable" onclick="App.openLgpdModal()">${inner}</button>`;
+      }
+      if (item.action === 'whatsapp' && waUrl) {
+        return `<a href="${escapeHtml(waUrl)}" target="_blank" rel="noopener noreferrer" class="dg-benefit-item dg-benefit-clickable">${inner}</a>`;
+      }
+      return `<div class="dg-benefit-item">${inner}</div>`;
+    }).join('');
+  }
 
   function hexToRgb(hex) {
     const clean = (hex || '#007AFF').replace('#', '').trim();
@@ -140,9 +194,10 @@ const App = (() => {
 
   /**
    * Renderiza a barra horizontal de departamentos (Di Gaspi),
-   * os atalhos circulares de departamento e os links do rodapé
+   * os atalhos de departamento (com molduras e fotos personalizáveis) e o rodapé
    */
   function renderCategoryTabs() {
+    const s = state.settings;
     const cats = getCategories();
     if (state.activeCategory !== 'todos' && !cats.some(c => c.id === state.activeCategory)) {
       state.activeCategory = 'todos';
@@ -153,36 +208,55 @@ const App = (() => {
     if (seg) {
       seg.innerHTML = [
         `<button type="button" class="dg-dept-link ${state.activeCategory === 'todos' ? 'active' : ''}" data-category-btn="todos" onclick="App.setCategory('todos')" role="tab">Todos os Produtos</button>`,
-        ...cats.map(cat => `
-          <button
-            type="button"
-            class="dg-dept-link ${state.activeCategory === cat.id ? 'active' : ''}"
-            data-category-btn="${escapeHtml(cat.id)}"
-            onclick="App.setCategory('${escapeHtml(cat.id)}')"
-            role="tab"
-          >
-            ${escapeHtml(cat.icon || '🏷️')} ${escapeHtml(cat.name)}
-          </button>
-        `)
+        ...cats.map(cat => {
+          const prefix = cat.image
+            ? `<img src="${escapeHtml(cat.image)}" alt="" class="dg-dept-thumb" />`
+            : `${escapeHtml(cat.icon || '🏷️')} `;
+          return `
+            <button
+              type="button"
+              class="dg-dept-link ${state.activeCategory === cat.id ? 'active' : ''}"
+              data-category-btn="${escapeHtml(cat.id)}"
+              onclick="App.setCategory('${escapeHtml(cat.id)}')"
+              role="tab"
+            >
+              ${prefix}${escapeHtml(cat.name)}
+            </button>
+          `;
+        })
       ].join('');
     }
 
-    // 2. Atalhos Circulares ("Navegue por Departamento")
+    // 2. Atalhos de Departamento ("Navegue por Departamento") com Moldura + Fotos Personalizáveis
     const circlesGrid = document.getElementById('category-circles-grid');
     if (circlesGrid) {
+      const shape = s.dept_frame_shape || 'circle';
+      const border = s.dept_frame_border || 'solid';
+      const size = s.dept_icon_size || 'md';
+      circlesGrid.className = `dg-circles-grid shape-${shape} border-${border} size-${size}`;
+
+      const allVisual = s.all_category_image
+        ? `<img src="${escapeHtml(s.all_category_image)}" alt="Todos os produtos" />`
+        : escapeHtml(s.all_category_icon || '🛍️');
+
       circlesGrid.innerHTML = [
         `
           <button type="button" class="dg-circle-card ${state.activeCategory === 'todos' ? 'active' : ''}" onclick="App.setCategory('todos', true)">
-            <span class="dg-circle-ring">🛍️</span>
+            <span class="dg-circle-ring">${allVisual}</span>
             <span class="dg-circle-label">Todos</span>
           </button>
         `,
-        ...cats.map(cat => `
-          <button type="button" class="dg-circle-card ${state.activeCategory === cat.id ? 'active' : ''}" onclick="App.setCategory('${escapeHtml(cat.id)}', true)">
-            <span class="dg-circle-ring">${escapeHtml(cat.icon || '🏷️')}</span>
-            <span class="dg-circle-label">${escapeHtml(cat.name)}</span>
-          </button>
-        `)
+        ...cats.map(cat => {
+          const visual = cat.image
+            ? `<img src="${escapeHtml(cat.image)}" alt="${escapeHtml(cat.name)}" />`
+            : escapeHtml(cat.icon || '🏷️');
+          return `
+            <button type="button" class="dg-circle-card ${state.activeCategory === cat.id ? 'active' : ''}" onclick="App.setCategory('${escapeHtml(cat.id)}', true)">
+              <span class="dg-circle-ring">${visual}</span>
+              <span class="dg-circle-label">${escapeHtml(cat.name)}</span>
+            </button>
+          `;
+        })
       ].join('');
     }
 
@@ -200,6 +274,9 @@ const App = (() => {
     }
   }
 
+  let sideVideoSyncTimer = null;
+  let visibilitySyncBound = false;
+
   function isVideoMedia(src) {
     if (!src || typeof src !== 'string') return false;
     const lower = src.trim().toLowerCase();
@@ -214,13 +291,131 @@ const App = (() => {
     const safeSrc = escapeHtml(src.trim());
     const cls = isMini ? '' : 'dg-hero-side-asset';
     if (isVideoMedia(src)) {
-      return `<video src="${safeSrc}" class="${cls}" autoplay loop muted playsinline disablepictureinpicture></video>`;
+      return `<video src="${safeSrc}" class="${cls}" preload="auto" autoplay loop muted playsinline disablepictureinpicture></video>`;
     }
-    return `<img src="${safeSrc}" alt="${escapeHtml(altText)}" class="${cls}" loading="eager" />`;
+    return `<img src="${safeSrc}" alt="${escapeHtml(altText)}" class="${cls}" loading="eager" decoding="sync" />`;
+  }
+
+  /**
+   * Mantém vídeos e GIFs das laterais 100% sincronizados (início simultâneo,
+   * correção contínua de atraso > 60ms e ressincronização ao voltar à aba).
+   */
+  function syncHeroSidePlayback() {
+    if (sideVideoSyncTimer) {
+      clearInterval(sideVideoSyncTimer);
+      sideVideoSyncTimer = null;
+    }
+
+    const leftVid = document.querySelector('#hero-side-left video');
+    const rightVid = document.querySelector('#hero-side-right video');
+    const leftImg = document.querySelector('#hero-side-left img');
+    const rightImg = document.querySelector('#hero-side-right img');
+
+    // Caso 1: Dois vídeos (<video>) -> Sincronização quadro a quadro
+    if (leftVid && rightVid) {
+      [leftVid, rightVid].forEach(v => {
+        v.muted = true;
+        v.loop = true;
+        v.playsInline = true;
+      });
+
+      const startBothTogether = () => {
+        if (leftVid.readyState < 2 || rightVid.readyState < 2) return;
+        try {
+          leftVid.pause();
+          rightVid.pause();
+          leftVid.currentTime = 0;
+          rightVid.currentTime = 0;
+          Promise.all([
+            leftVid.play().catch(() => {}),
+            rightVid.play().catch(() => {})
+          ]);
+        } catch {
+          // fallback
+        }
+      };
+
+      if (leftVid.readyState >= 2 && rightVid.readyState >= 2) {
+        startBothTogether();
+      } else {
+        leftVid.addEventListener('canplay', startBothTogether, { once: true });
+        rightVid.addEventListener('canplay', startBothTogether, { once: true });
+      }
+
+      // Monitor contínuo de sincronia (corrige qualquer descompasso acima de 60ms)
+      sideVideoSyncTimer = setInterval(() => {
+        if (document.hidden) return;
+        if (leftVid.readyState < 2 || rightVid.readyState < 2) return;
+
+        if (leftVid.paused) leftVid.play().catch(() => {});
+        if (rightVid.paused) rightVid.play().catch(() => {});
+
+        const leftTime = leftVid.currentTime;
+        const rightDur = rightVid.duration;
+        if (!isFinite(rightDur) || rightDur <= 0) return;
+
+        const targetRightTime = leftTime % rightDur;
+        const drift = Math.abs(rightVid.currentTime - targetRightTime);
+        if (drift > 0.06 && drift < rightDur - 0.12) {
+          rightVid.currentTime = targetRightTime;
+        }
+      }, 250);
+
+      if (!visibilitySyncBound) {
+        visibilitySyncBound = true;
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) {
+            const lv = document.querySelector('#hero-side-left video');
+            const rv = document.querySelector('#hero-side-right video');
+            if (lv && rv && lv.readyState >= 2 && rv.readyState >= 2 && isFinite(rv.duration) && rv.duration > 0) {
+              rv.currentTime = lv.currentTime % rv.duration;
+              lv.play().catch(() => {});
+              rv.play().catch(() => {});
+            }
+          }
+        });
+      }
+      return;
+    }
+
+    // Caso 2: Apenas um vídeo ativo
+    const singleVid = leftVid || rightVid;
+    if (singleVid) {
+      singleVid.muted = true;
+      singleVid.loop = true;
+      singleVid.playsInline = true;
+      singleVid.play().catch(() => {});
+    }
+
+    // Caso 3: Dois GIFs / imagens -> Reinício simultâneo no mesmo frame de renderização
+    if (leftImg && rightImg) {
+      const lSrc = leftImg.getAttribute('src');
+      const rSrc = rightImg.getAttribute('src');
+      if (lSrc && rSrc) {
+        const preA = new Image();
+        const preB = new Image();
+        preA.src = lSrc;
+        preB.src = rSrc;
+        Promise.all([
+          preA.decode ? preA.decode().catch(() => {}) : Promise.resolve(),
+          preB.decode ? preB.decode().catch(() => {}) : Promise.resolve()
+        ]).then(() => {
+          requestAnimationFrame(() => {
+            leftImg.src = '';
+            rightImg.src = '';
+            requestAnimationFrame(() => {
+              leftImg.src = lSrc;
+              rightImg.src = rSrc;
+            });
+          });
+        });
+      }
+    }
   }
 
   function applyHeroSideMedia() {
     const s = state.settings;
+    const banner = document.getElementById('hero-banner');
     const grid = document.getElementById('hero-inner-grid');
     const leftSlot = document.getElementById('hero-side-left');
     const rightSlot = document.getElementById('hero-side-right');
@@ -231,50 +426,51 @@ const App = (() => {
     const rightSrc = (s.hero_side_right || '').trim();
 
     if (!enabled || (!leftSrc && !rightSrc)) {
+      if (sideVideoSyncTimer) {
+        clearInterval(sideVideoSyncTimer);
+        sideVideoSyncTimer = null;
+      }
+      if (banner) banner.classList.remove('has-side-media');
       grid.classList.remove('has-side-media');
       leftSlot.classList.add('hidden');
       rightSlot.classList.add('hidden');
+      leftSlot.removeAttribute('data-current-src');
+      rightSlot.removeAttribute('data-current-src');
       leftSlot.innerHTML = '';
       rightSlot.innerHTML = '';
       return;
     }
 
+    if (banner) banner.classList.add('has-side-media');
     grid.classList.add('has-side-media');
 
-    if (leftSrc) {
-      leftSlot.classList.remove('hidden');
-      if (leftSlot.getAttribute('data-current-src') !== leftSrc) {
+    const leftChanged = leftSlot.getAttribute('data-current-src') !== leftSrc;
+    const rightChanged = rightSlot.getAttribute('data-current-src') !== rightSrc;
+
+    // Se qualquer lado mudou, remonta ambos juntos no mesmo instante para iniciar 100% sincronizado
+    if (leftChanged || rightChanged) {
+      if (leftSrc) {
+        leftSlot.classList.remove('hidden');
         leftSlot.setAttribute('data-current-src', leftSrc);
         leftSlot.innerHTML = `<div class="dg-hero-side-frame">${buildSideMediaTag(leftSrc, 'Destaque esquerdo')}</div>`;
+      } else {
+        leftSlot.classList.add('hidden');
+        leftSlot.removeAttribute('data-current-src');
+        leftSlot.innerHTML = '';
       }
-    } else {
-      leftSlot.classList.add('hidden');
-      leftSlot.removeAttribute('data-current-src');
-      leftSlot.innerHTML = '';
-    }
 
-    if (rightSrc) {
-      rightSlot.classList.remove('hidden');
-      if (rightSlot.getAttribute('data-current-src') !== rightSrc) {
+      if (rightSrc) {
+        rightSlot.classList.remove('hidden');
         rightSlot.setAttribute('data-current-src', rightSrc);
         rightSlot.innerHTML = `<div class="dg-hero-side-frame">${buildSideMediaTag(rightSrc, 'Destaque direito')}</div>`;
+      } else {
+        rightSlot.classList.add('hidden');
+        rightSlot.removeAttribute('data-current-src');
+        rightSlot.innerHTML = '';
       }
-    } else {
-      rightSlot.classList.add('hidden');
-      rightSlot.removeAttribute('data-current-src');
-      rightSlot.innerHTML = '';
-    }
 
-    // Garante reprodução contínua imediata (modo GIF) em todos os navegadores
-    grid.querySelectorAll('video').forEach(vid => {
-      vid.muted = true;
-      vid.loop = true;
-      vid.playsInline = true;
-      const playPromise = vid.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {});
-      }
-    });
+      syncHeroSidePlayback();
+    }
   }
 
   /**
@@ -388,7 +584,7 @@ const App = (() => {
     if (searchWrap) searchWrap.classList.toggle('hidden', s.show_search === false);
     if (toolbarFilters) toolbarFilters.classList.toggle('hidden', s.show_category_bar === false);
     if (benefitsBar) benefitsBar.classList.toggle('hidden', s.show_benefits_bar === false);
-    if (benefitCity) benefitCity.textContent = s.store_city || 'Atendimento e entrega rápida';
+    renderBenefitsBar();
     if (circlesSection) circlesSection.classList.toggle('hidden', s.show_category_circles === false);
     if (footerEl) footerEl.classList.toggle('hidden', s.show_footer === false);
 
@@ -542,9 +738,24 @@ const App = (() => {
       const categoryLabel = `${escapeHtml(catMeta.icon || '🏷️')} ${escapeHtml(catMeta.name)}`;
       const sizePromptLabel = `1. Escolha (${escapeHtml(catMeta.sizeLabel || 'Tamanho')}):`;
 
+      const hasStockField = typeof product.stock === 'number' && !isNaN(product.stock);
+      const stockQty = hasStockField ? Math.max(0, Math.floor(product.stock)) : 0;
+      const isOutOfStock = hasStockField && stockQty <= 0;
+
+      let stockBadgeHtml = '';
+      if (hasStockField) {
+        if (stockQty <= 0) {
+          stockBadgeHtml = `<span class="product-stock-pill out-of-stock">❌ Esgotado (0 disponíveis)</span>`;
+        } else if (stockQty <= 3) {
+          stockBadgeHtml = `<span class="product-stock-pill low-stock">🔥 Últimas ${stockQty} ${stockQty === 1 ? 'unidade' : 'unidades'} em estoque!</span>`;
+        } else {
+          stockBadgeHtml = `<span class="product-stock-pill in-stock">📦 ${stockQty} unidades em estoque</span>`;
+        }
+      }
+
       return `
-        <article class="product-card animate-fade-in" data-product-id="${product.id}">
-          <div class="product-media">
+        <article class="product-card animate-fade-in ${isOutOfStock ? 'is-out-of-stock' : ''}" data-product-id="${product.id}">
+          <div class="product-media" onclick="App.trackProductInteraction('${product.id}')" style="cursor: pointer;">
             <img src="${escapeHtml(currentImgUrl)}" alt="${escapeHtml(product.name)}" loading="lazy" />
             <span class="product-category-pill">${categoryLabel}</span>
             ${images.length > 1 ? `
@@ -553,7 +764,7 @@ const App = (() => {
                   <button
                     type="button"
                     class="gallery-dot ${idx === currentImgIdx ? 'active' : ''}"
-                    onclick="App.changeProductImage('${product.id}', ${idx})"
+                    onclick="event.stopPropagation(); App.changeProductImage('${product.id}', ${idx})"
                     aria-label="Foto ${idx + 1}"
                   ></button>
                 `).join('')}
@@ -562,7 +773,8 @@ const App = (() => {
           </div>
 
           <div class="product-body">
-            <h3 class="product-title">${escapeHtml(product.name)}</h3>
+            <h3 class="product-title" onclick="App.trackProductInteraction('${product.id}')" style="cursor: pointer;">${escapeHtml(product.name)}</h3>
+            ${stockBadgeHtml}
             ${product.description ? `<p class="product-desc">${escapeHtml(product.description)}</p>` : ''}
             ${formattedPrice ? `
               <div class="product-price-block">
@@ -579,6 +791,7 @@ const App = (() => {
                   class="size-chip ${selectedSize === size ? 'selected' : ''}"
                   onclick="App.selectSize('${product.id}', '${escapeHtml(size)}')"
                   aria-pressed="${selectedSize === size}"
+                  ${isOutOfStock ? 'disabled' : ''}
                 >
                   ${escapeHtml(size)}
                 </button>
@@ -586,24 +799,30 @@ const App = (() => {
             </div>
 
             <div class="product-actions">
-              ${state.settings.allow_multiple_items ? `
+              ${isOutOfStock ? `
+                <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm w-full" disabled>
+                  ❌ Produto Esgotado
+                </button>
+              ` : `
+                ${state.settings.allow_multiple_items ? `
+                  <button
+                    type="button"
+                    class="hig-btn hig-btn-secondary hig-btn-sm"
+                    style="flex: 1;"
+                    onclick="App.addToBag('${product.id}', false)"
+                  >
+                    + Adicionar
+                  </button>
+                ` : ''}
                 <button
                   type="button"
-                  class="hig-btn hig-btn-secondary hig-btn-sm"
-                  style="flex: 1;"
-                  onclick="App.addToBag('${product.id}', false)"
+                  class="hig-btn hig-btn-primary hig-btn-sm"
+                  style="flex: 1.35;"
+                  onclick="App.addToBag('${product.id}', true)"
                 >
-                  + Adicionar
+                  Pedir no WhatsApp →
                 </button>
-              ` : ''}
-              <button
-                type="button"
-                class="hig-btn hig-btn-primary hig-btn-sm"
-                style="flex: 1.35;"
-                onclick="App.addToBag('${product.id}', true)"
-              >
-                Pedir no WhatsApp →
-              </button>
+              `}
             </div>
           </div>
         </article>
@@ -616,13 +835,28 @@ const App = (() => {
     container.innerHTML = `<div class="products-grid ${gridClass}">${cardsHtml}</div>`;
   }
 
+  const lastClickTrackMap = {};
+
+  function trackProductInteraction(productId) {
+    const product = state.products.find(p => p.id === productId);
+    if (!product) return;
+    const now = Date.now();
+    if (lastClickTrackMap[productId] && now - lastClickTrackMap[productId] < 1200) {
+      return; // Evita contagem duplicada em cliques múltiplos instantâneos
+    }
+    lastClickTrackMap[productId] = now;
+    window.SupabaseService.recordProductClick(product).catch(() => {});
+  }
+
   function selectSize(productId, size) {
     state.selectedSizes[productId] = size;
+    trackProductInteraction(productId);
     renderCatalog();
   }
 
   function changeProductImage(productId, imageIndex) {
     state.activeImageIndex[productId] = imageIndex;
+    trackProductInteraction(productId);
     renderCatalog();
   }
 
@@ -640,11 +874,34 @@ const App = (() => {
     const product = state.products.find(p => p.id === productId);
     if (!product) return;
 
+    trackProductInteraction(productId);
+
+    const hasStockField = typeof product.stock === 'number' && !isNaN(product.stock);
+    const maxStock = hasStockField ? Math.max(0, Math.floor(product.stock)) : Infinity;
+
+    if (hasStockField && maxStock <= 0) {
+      showToast('Este produto está esgotado no momento.');
+      return;
+    }
+
     const chosenSize = state.selectedSizes[productId] || (product.sizes && product.sizes[0]) || 'Único';
 
     if (!state.settings.allow_multiple_items) {
       state.bag = [{ product, size: chosenSize, qty: 1 }];
     } else {
+      const totalInBagForProduct = state.bag
+        .filter(item => item.product.id === productId)
+        .reduce((acc, item) => acc + item.qty, 0);
+
+      if (totalInBagForProduct >= maxStock) {
+        if (openCheckinImmediately && totalInBagForProduct > 0) {
+          openPreCheckinModal();
+        } else {
+          showToast(`Limite de estoque atingido: temos ${maxStock} ${maxStock === 1 ? 'unidade disponível' : 'unidades disponíveis'} deste item.`);
+        }
+        return;
+      }
+
       const existingIndex = state.bag.findIndex(item => item.product.id === productId && item.size === chosenSize);
       if (existingIndex > -1) {
         state.bag[existingIndex].qty += 1;
@@ -825,9 +1082,19 @@ const App = (() => {
       ? `https://wa.me/${cleanTargetPhone}?text=${encodedMessage}`
       : `https://api.whatsapp.com/send?text=${encodedMessage}`;
 
+    // Dá baixa automática no estoque e registra nas métricas (Top 10 Pedidos WhatsApp)
+    const orderedBagSnapshot = [...state.bag];
+    try {
+      state.products = await window.SupabaseService.decrementStockBatch(orderedBagSnapshot);
+      await window.SupabaseService.recordOrderMetrics(orderedBagSnapshot);
+    } catch (err) {
+      console.warn('[Checkout] Aviso ao atualizar estoque/métricas:', err);
+    }
+
     closeModal('pre-checkin-modal');
     state.bag = [];
     renderBagBar();
+    renderCatalog();
 
     window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
   }
@@ -870,43 +1137,50 @@ const App = (() => {
     if (!content) return;
 
     content.innerHTML = `
-      <div style="max-width: 420px; margin: var(--space-4) auto; text-align: center;">
-        <div class="empty-icon-circle" style="margin-bottom: var(--space-3);">🔐</div>
-        <h3 class="text-title2" style="margin-bottom: var(--space-2);">Criar Senha do Administrador</h3>
-        <p class="text-subhead text-secondary" style="margin-bottom: var(--space-5);">
-          Defina uma senha para que <strong>somente você (administrador)</strong> possa cadastrar produtos e alterar o site em qualquer aparelho.
-        </p>
-        <form onsubmit="App.handleCreateInitialPassword(event)" style="text-align: left;">
-          <div class="form-group">
-            <label class="form-label" for="init-admin-pass">Crie sua Senha de Administrador *</label>
-            <input
-              type="password"
-              id="init-admin-pass"
-              class="form-input"
-              placeholder="Mínimo de 4 dígitos ou letras"
-              required
-              autofocus
-            />
+      <div class="admin-auth-page">
+        <div class="admin-auth-card">
+          <div class="empty-icon-circle" style="margin-bottom: var(--space-3);">🔐</div>
+          <h3 class="text-title2" style="margin-bottom: var(--space-2);">Criar Senha do Administrador</h3>
+          <p class="text-subhead text-secondary" style="margin-bottom: var(--space-5);">
+            Defina uma senha para que <strong>somente você (administrador)</strong> possa gerenciar produtos, estoque, métricas e aparência da loja.
+          </p>
+          <form onsubmit="App.handleCreateInitialPassword(event)" style="text-align: left;">
+            <div class="form-group">
+              <label class="form-label" for="init-admin-pass">Crie sua Senha de Administrador *</label>
+              <input
+                type="password"
+                id="init-admin-pass"
+                class="form-input"
+                placeholder="Mínimo de 4 dígitos ou letras"
+                required
+                autofocus
+              />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="init-admin-pass-confirm">Confirme a Senha *</label>
+              <input
+                type="password"
+                id="init-admin-pass-confirm"
+                class="form-input"
+                placeholder="Repita a senha"
+                required
+              />
+            </div>
+            <label class="flex items-center gap-2 cursor-pointer" style="margin-bottom: var(--space-4); font-size: 13px; color: var(--label-secondary);">
+              <input type="checkbox" onchange="App.toggleAdminPasswordVisibility(['init-admin-pass', 'init-admin-pass-confirm'], this.checked)" style="width: 18px; height: 18px; -webkit-appearance: checkbox; appearance: auto;" />
+              <span>Mostrar senha digitada</span>
+            </label>
+            <div id="admin-auth-error" class="hidden" style="color: var(--system-red); font-size: 13px; font-weight: 600; margin-bottom: var(--space-3); text-align: center;"></div>
+            <button type="submit" class="hig-btn hig-btn-primary w-full">
+              🔒 Salvar Senha e Entrar no Painel
+            </button>
+          </form>
+          <div style="margin-top: var(--space-4);">
+            <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" onclick="App.closeModal('admin-modal')">
+              ← Voltar para a Loja
+            </button>
           </div>
-          <div class="form-group">
-            <label class="form-label" for="init-admin-pass-confirm">Confirme a Senha *</label>
-            <input
-              type="password"
-              id="init-admin-pass-confirm"
-              class="form-input"
-              placeholder="Repita a senha"
-              required
-            />
-          </div>
-          <label class="flex items-center gap-2 cursor-pointer" style="margin-bottom: var(--space-4); font-size: 13px; color: var(--label-secondary);">
-            <input type="checkbox" onchange="App.toggleAdminPasswordVisibility(['init-admin-pass', 'init-admin-pass-confirm'], this.checked)" style="width: 18px; height: 18px; -webkit-appearance: checkbox; appearance: auto;" />
-            <span>Mostrar senha digitada</span>
-          </label>
-          <div id="admin-auth-error" class="hidden" style="color: var(--system-red); font-size: 13px; font-weight: 600; margin-bottom: var(--space-3); text-align: center;"></div>
-          <button type="submit" class="hig-btn hig-btn-primary w-full">
-            🔒 Salvar Senha e Entrar no Painel
-          </button>
-        </form>
+        </div>
       </div>
     `;
   }
@@ -948,42 +1222,47 @@ const App = (() => {
     if (!content) return;
 
     content.innerHTML = `
-      <div style="max-width: 380px; margin: var(--space-6) auto; text-align: center;">
-        <div class="empty-icon-circle" style="margin-bottom: var(--space-3);">🔒</div>
-        <h3 class="text-title2" style="margin-bottom: var(--space-2);">Área Restrita do Administrador</h3>
-        <p class="text-subhead text-secondary" style="margin-bottom: var(--space-5);">
-          Digite sua senha de administrador para gerenciar produtos, WhatsApp e personalização da vitrine.
-        </p>
-        <form onsubmit="App.verifyAdminPin(event)">
-          <div class="form-group">
-            <input
-              type="password"
-              id="admin-pin-input"
-              class="form-input text-center"
-              placeholder="Digite sua senha de administrador"
-              required
-              autofocus
-            />
-          </div>
-          <label class="flex items-center justify-center gap-2 cursor-pointer" style="margin-bottom: var(--space-4); font-size: 13px; color: var(--label-secondary);">
-            <input type="checkbox" onchange="App.toggleAdminPasswordVisibility(['admin-pin-input'], this.checked)" style="width: 18px; height: 18px; -webkit-appearance: checkbox; appearance: auto;" />
-            <span>Mostrar senha</span>
-          </label>
-          <div id="admin-auth-error" class="hidden" style="color: var(--system-red); font-size: 13px; font-weight: 600; margin-bottom: var(--space-3);"></div>
-          <button type="submit" class="hig-btn hig-btn-primary w-full">
-            Entrar no Painel
-          </button>
-        </form>
+      <div class="admin-auth-page">
+        <div class="admin-auth-card">
+          <div class="empty-icon-circle" style="margin-bottom: var(--space-3);">🔒</div>
+          <h3 class="text-title2" style="margin-bottom: var(--space-2);">Área Restrita do Administrador</h3>
+          <p class="text-subhead text-secondary" style="margin-bottom: var(--space-5);">
+            Digite sua senha de administrador para abrir o painel completo em tela cheia.
+          </p>
+          <form onsubmit="App.verifyAdminPin(event)">
+            <div class="form-group">
+              <input
+                type="password"
+                id="admin-pin-input"
+                class="form-input text-center"
+                placeholder="Digite sua senha de administrador"
+                required
+                autofocus
+              />
+            </div>
+            <label class="flex items-center justify-center gap-2 cursor-pointer" style="margin-bottom: var(--space-4); font-size: 13px; color: var(--label-secondary);">
+              <input type="checkbox" onchange="App.toggleAdminPasswordVisibility(['admin-pin-input'], this.checked)" style="width: 18px; height: 18px; -webkit-appearance: checkbox; appearance: auto;" />
+              <span>Mostrar senha</span>
+            </label>
+            <div id="admin-auth-error" class="hidden" style="color: var(--system-red); font-size: 13px; font-weight: 600; margin-bottom: var(--space-3);"></div>
+            <button type="submit" class="hig-btn hig-btn-primary w-full">
+              Entrar no Painel Completo
+            </button>
+          </form>
 
-        <div style="margin-top: var(--space-4);">
-          <button
-            type="button"
-            class="hig-btn hig-btn-ghost hig-btn-sm"
-            onclick="App.renderAdminResetScreen()"
-            style="font-size: 12px; color: var(--label-secondary);"
-          >
-            🔑 Esqueci minha senha / Redefinir
-          </button>
+          <div class="flex flex-col gap-2" style="margin-top: var(--space-4);">
+            <button
+              type="button"
+              class="hig-btn hig-btn-ghost hig-btn-sm"
+              onclick="App.renderAdminResetScreen()"
+              style="font-size: 12px; color: var(--label-secondary);"
+            >
+              🔑 Esqueci minha senha / Redefinir
+            </button>
+            <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" onclick="App.closeModal('admin-modal')">
+              ← Voltar para a Loja
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -994,58 +1273,60 @@ const App = (() => {
     if (!content) return;
 
     content.innerHTML = `
-      <div style="max-width: 420px; margin: var(--space-4) auto; text-align: center;">
-        <div class="empty-icon-circle" style="margin-bottom: var(--space-3);">🔑</div>
-        <h3 class="text-title2" style="margin-bottom: var(--space-2);">Redefinir Senha do Administrador</h3>
-        <p class="text-subhead text-secondary" style="margin-bottom: var(--space-5);">
-          Por segurança, digite o <strong>Project ID do seu Firebase</strong> (código secreto de recuperação do dono) e escolha sua nova senha.
-        </p>
-        <form onsubmit="App.handleConfirmAdminReset(event)" style="text-align: left;">
-          <div class="form-group">
-            <label class="form-label" for="reset-recovery-code">Código de Recuperação (Project ID do Firebase) *</label>
-            <input
-              type="text"
-              id="reset-recovery-code"
-              class="form-input"
-              placeholder="Ex: vitrine-loja-..."
-              required
-              autofocus
-            />
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="reset-new-pass">Nova Senha de Administrador *</label>
-            <input
-              type="password"
-              id="reset-new-pass"
-              class="form-input"
-              placeholder="Mínimo de 4 dígitos ou letras"
-              required
-            />
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="reset-new-pass-confirm">Confirme a Nova Senha *</label>
-            <input
-              type="password"
-              id="reset-new-pass-confirm"
-              class="form-input"
-              placeholder="Repita a nova senha"
-              required
-            />
-          </div>
-          <label class="flex items-center gap-2 cursor-pointer" style="margin-bottom: var(--space-4); font-size: 13px; color: var(--label-secondary);">
-            <input type="checkbox" onchange="App.toggleAdminPasswordVisibility(['reset-new-pass', 'reset-new-pass-confirm'], this.checked)" style="width: 18px; height: 18px; -webkit-appearance: checkbox; appearance: auto;" />
-            <span>Mostrar nova senha</span>
-          </label>
-          <div id="admin-reset-error" class="hidden" style="color: var(--system-red); font-size: 13px; font-weight: 600; margin-bottom: var(--space-3); text-align: center;"></div>
-          <div class="flex gap-2">
-            <button type="button" class="hig-btn hig-btn-ghost" onclick="App.openAdminModal()">
-              Voltar
-            </button>
-            <button type="submit" class="hig-btn hig-btn-primary" style="flex: 1;">
-              ✅ Salvar Nova Senha e Entrar
-            </button>
-          </div>
-        </form>
+      <div class="admin-auth-page">
+        <div class="admin-auth-card">
+          <div class="empty-icon-circle" style="margin-bottom: var(--space-3);">🔑</div>
+          <h3 class="text-title2" style="margin-bottom: var(--space-2);">Redefinir Senha do Administrador</h3>
+          <p class="text-subhead text-secondary" style="margin-bottom: var(--space-5);">
+            Por segurança, digite o <strong>Project ID do seu Firebase</strong> e escolha sua nova senha.
+          </p>
+          <form onsubmit="App.handleConfirmAdminReset(event)" style="text-align: left;">
+            <div class="form-group">
+              <label class="form-label" for="reset-recovery-code">Código de Recuperação (Project ID do Firebase) *</label>
+              <input
+                type="text"
+                id="reset-recovery-code"
+                class="form-input"
+                placeholder="Ex: vitrine-loja-..."
+                required
+                autofocus
+              />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reset-new-pass">Nova Senha de Administrador *</label>
+              <input
+                type="password"
+                id="reset-new-pass"
+                class="form-input"
+                placeholder="Mínimo de 4 dígitos ou letras"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reset-new-pass-confirm">Confirme a Nova Senha *</label>
+              <input
+                type="password"
+                id="reset-new-pass-confirm"
+                class="form-input"
+                placeholder="Repita a nova senha"
+                required
+              />
+            </div>
+            <label class="flex items-center gap-2 cursor-pointer" style="margin-bottom: var(--space-4); font-size: 13px; color: var(--label-secondary);">
+              <input type="checkbox" onchange="App.toggleAdminPasswordVisibility(['reset-new-pass', 'reset-new-pass-confirm'], this.checked)" style="width: 18px; height: 18px; -webkit-appearance: checkbox; appearance: auto;" />
+              <span>Mostrar nova senha</span>
+            </label>
+            <div id="admin-reset-error" class="hidden" style="color: var(--system-red); font-size: 13px; font-weight: 600; margin-bottom: var(--space-3); text-align: center;"></div>
+            <div class="flex gap-2">
+              <button type="button" class="hig-btn hig-btn-ghost" onclick="App.openAdminModal()">
+                Voltar
+              </button>
+              <button type="submit" class="hig-btn hig-btn-primary" style="flex: 1;">
+                ✅ Salvar Nova Senha e Entrar
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
     `;
   }
@@ -1149,50 +1430,466 @@ const App = (() => {
     showToast('Sessão de administrador bloqueada com segurança.');
   }
 
+  const PERSONALIZE_TABS = ['identidade', 'visual', 'estrutura', 'categorias', 'beneficios'];
+
+  const ADMIN_PAGE_META = {
+    produtos: { icon: '📦', title: 'Produtos da Vitrine', sub: 'Cadastre, edite, organize fotos, tamanhos, preços e estoque dos produtos' },
+    estoque: { icon: '📋', title: 'Controle de Estoque', sub: 'Gerencie quantidades disponíveis e adicione novos itens com baixa automática no WhatsApp' },
+    metricas: { icon: '📈', title: 'Métricas & Rankings (Top 10)', sub: 'Acompanhe os 10 produtos mais pedidos no WhatsApp e os 10 mais visualizados/clicados' },
+    identidade: { icon: '🖼️', title: 'Identidade, Capa & GIFs Laterais', sub: 'Nome da loja, logo, foto de capa, textos e GIFs/vídeos nas laterais' },
+    visual: { icon: '🎨', title: 'Cores, Tema, Fonte & Liquid Glass', sub: 'Tema Claro/Escuro, cor livre, tom de fundo, tipografia e intensidade do vidro' },
+    estrutura: { icon: '📐', title: 'Estrutura da Vitrine & Avisos', sub: 'Colunas da grade, formato das fotos, cantos, faixa de avisos e exibição de seções' },
+    categorias: { icon: '🏷️', title: 'Departamentos, Molduras & Fotos', sub: 'Crie ou renomeie categorias e personalize molduras e fotos dos ícones' },
+    beneficios: { icon: '✨', title: 'Faixa de Benefícios & Vantagens', sub: 'Personalize cartões, molduras, fotos, textos e ações dos benefícios da loja' },
+    whatsapp: { icon: '💬', title: 'WhatsApp & Informações de Contato', sub: 'Número de recebimento de pedidos, frase inicial, horário, cidade e Instagram' },
+    seguranca: { icon: '🔐', title: 'Senha, Backup AES-256 & Nuvem', sub: 'Alteração de senha do administrador, Firebase, cópia de segurança e armazenamento' }
+  };
+
   function switchAdminTab(tab) {
+    if (tab === 'personalizar') tab = state.personalizeSubTab || 'identidade';
     state.adminTab = tab;
+    if (PERSONALIZE_TABS.includes(tab)) {
+      state.personalizeSubTab = tab;
+    }
     renderAdminDashboard();
+    // Fecha menu lateral automaticamente em telas menores e rola para o topo da tela cheia
+    toggleAdminMobileMenu(false);
+    const canvas = document.getElementById('admin-canvas');
+    if (canvas) canvas.scrollTop = 0;
+  }
+
+  function toggleAdminMobileMenu(forceState) {
+    const sidebar = document.getElementById('admin-sidebar');
+    const backdrop = document.getElementById('admin-sidebar-backdrop');
+    if (!sidebar) return;
+    const shouldOpen = typeof forceState === 'boolean' ? forceState : !sidebar.classList.contains('is-open');
+    sidebar.classList.toggle('is-open', shouldOpen);
+    if (backdrop) backdrop.classList.toggle('is-open', shouldOpen);
   }
 
   /**
-   * Renderiza o Painel do Administrador (Intuitivo, Visual e Sem Complicações)
+   * Renderiza o Painel do Administrador em TELA CHEIA com Menu Lateral Esquerdo
    */
   function renderAdminDashboard() {
     const content = document.getElementById('admin-modal-body');
     if (!content) return;
 
+    if (state.adminTab === 'personalizar') {
+      state.adminTab = state.personalizeSubTab || 'identidade';
+    }
+    if (PERSONALIZE_TABS.includes(state.adminTab)) {
+      state.personalizeSubTab = state.adminTab;
+    }
+
+    const s = state.settings;
     const supCreds = window.SupabaseService.getCredentials();
+    const categories = getCategories();
+    const benefits = getBenefits();
+    const totalUnits = (state.products || []).reduce((sum, p) => sum + (typeof p.stock === 'number' && !isNaN(p.stock) ? Math.max(0, Math.floor(p.stock)) : 0), 0);
+    const activeMeta = ADMIN_PAGE_META[state.adminTab] || ADMIN_PAGE_META.produtos;
+
+    const logoHtml = s.logo_url && s.logo_url.trim()
+      ? `<img src="${escapeHtml(s.logo_url)}" alt="${escapeHtml(s.store_name)}" />`
+      : escapeHtml((s.store_name || 'A').trim().charAt(0).toUpperCase());
+
+    const navItem = (id, icon, label, badge = '') => `
+      <button type="button" class="admin-nav-item ${state.adminTab === id ? 'active' : ''}" onclick="App.switchAdminTab('${id}')">
+        <span class="admin-nav-item-left">
+          <span>${icon}</span>
+          <span>${label}</span>
+        </span>
+        ${badge !== '' ? `<span class="admin-nav-badge">${badge}</span>` : ''}
+      </button>
+    `;
+
+    let pageContentHtml = '';
+    if (state.adminTab === 'produtos') pageContentHtml = renderAdminProductsTab();
+    else if (state.adminTab === 'estoque') pageContentHtml = renderAdminStockTab();
+    else if (state.adminTab === 'metricas') pageContentHtml = renderAdminMetricsTab();
+    else if (PERSONALIZE_TABS.includes(state.adminTab)) pageContentHtml = renderAdminPersonalizeTab(true);
+    else if (state.adminTab === 'whatsapp') pageContentHtml = renderAdminWhatsappTab();
+    else if (state.adminTab === 'seguranca') pageContentHtml = renderAdminSecurityAndCloudTab(supCreds);
 
     content.innerHTML = `
-      <div class="flex items-center justify-between flex-wrap gap-3" style="margin-bottom: var(--space-5);">
-        <div class="segmented-control">
-          <button type="button" class="segment-btn ${state.adminTab === 'produtos' ? 'active' : ''}" onclick="App.switchAdminTab('produtos')">
-            📦 1. Cadastrar Produtos (${state.products.length})
-          </button>
-          <button type="button" class="segment-btn ${state.adminTab === 'whatsapp' ? 'active' : ''}" onclick="App.switchAdminTab('whatsapp')">
-            💬 2. WhatsApp & Contato
-          </button>
-          <button type="button" class="segment-btn ${state.adminTab === 'personalizar' ? 'active' : ''}" onclick="App.switchAdminTab('personalizar')">
-            🎨 3. Personalizar Site
-          </button>
-          <button type="button" class="segment-btn ${state.adminTab === 'seguranca' ? 'active' : ''}" onclick="App.switchAdminTab('seguranca')">
-            🔐 4. Senha & Nuvem
-          </button>
-        </div>
+      <div class="admin-shell">
+        <div id="admin-sidebar-backdrop" class="admin-sidebar-backdrop" onclick="App.toggleAdminMobileMenu(false)"></div>
 
-        <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.lockAdminSession()">
-          🔒 Sair / Bloquear Painel
-        </button>
+        <!-- MENU LATERAL ESQUERDO COM TODAS AS OPÇÕES DO ADMINISTRADOR -->
+        <aside id="admin-sidebar" class="admin-sidebar" aria-label="Menu do Administrador">
+          <div class="admin-sidebar-header">
+            <div class="admin-sidebar-brand">
+              <div class="admin-sidebar-logo">${logoHtml}</div>
+              <div style="min-width: 0;">
+                <div class="text-footnote font-bold" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(s.store_name || 'Minha Loja')}</div>
+                <div class="text-caption2 text-secondary">Painel Administrador</div>
+              </div>
+            </div>
+            <button type="button" class="admin-mobile-menu-btn" onclick="App.toggleAdminMobileMenu(false)" aria-label="Fechar menu">✕</button>
+          </div>
+
+          <nav class="admin-sidebar-nav">
+            <div>
+              <div class="admin-nav-group-title">Catálogo &amp; Vendas</div>
+              <div class="admin-nav-list">
+                ${navItem('produtos', '📦', 'Produtos', state.products.length)}
+                ${navItem('estoque', '📋', 'Estoque', `${totalUnits} un.`)}
+                ${navItem('metricas', '📈', 'Métricas Top 10')}
+              </div>
+            </div>
+
+            <div>
+              <div class="admin-nav-group-title">Aparência &amp; Estrutura</div>
+              <div class="admin-nav-list">
+                ${navItem('identidade', '🖼️', 'Identidade & Capa')}
+                ${navItem('visual', '🎨', 'Cores, Tema & Vidro')}
+                ${navItem('estrutura', '📐', 'Estrutura & Avisos')}
+                ${navItem('categorias', '🏷️', 'Departamentos', categories.length)}
+                ${navItem('beneficios', '✨', 'Faixa de Benefícios', benefits.length)}
+              </div>
+            </div>
+
+            <div>
+              <div class="admin-nav-group-title">Atendimento &amp; Sistema</div>
+              <div class="admin-nav-list">
+                ${navItem('whatsapp', '💬', 'WhatsApp & Contato')}
+                ${navItem('seguranca', '🔐', 'Senha & Nuvem')}
+              </div>
+            </div>
+          </nav>
+
+          <div class="admin-sidebar-footer">
+            <button type="button" class="hig-btn hig-btn-secondary hig-btn-sm w-full" onclick="App.closeModal('admin-modal')">
+              👁️ Ver Vitrine (Voltar à Loja)
+            </button>
+            <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm w-full" onclick="App.lockAdminSession()">
+              🔒 Sair / Bloquear Senha
+            </button>
+          </div>
+        </aside>
+
+        <!-- ÁREA PRINCIPAL EM TELA CHEIA -->
+        <section class="admin-workspace" aria-live="polite">
+          <header class="admin-topbar">
+            <div class="admin-topbar-left">
+              <button type="button" class="admin-mobile-menu-btn" onclick="App.toggleAdminMobileMenu()" aria-label="Abrir menu lateral">
+                ☰
+              </button>
+              <div>
+                <h2 class="admin-topbar-title">${activeMeta.icon} ${activeMeta.title}</h2>
+                <div class="admin-topbar-sub">${activeMeta.sub}</div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" onclick="App.closeModal('admin-modal')">
+                👁️ Ver Loja
+              </button>
+              <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.lockAdminSession()">
+                🔒 Sair
+              </button>
+            </div>
+          </header>
+
+          <div id="admin-canvas" class="admin-canvas">
+            <div class="admin-canvas-inner">
+              ${pageContentHtml}
+            </div>
+          </div>
+        </section>
       </div>
-
-      ${state.adminTab === 'produtos' ? renderAdminProductsTab() : ''}
-      ${state.adminTab === 'whatsapp' ? renderAdminWhatsappTab() : ''}
-      ${state.adminTab === 'personalizar' ? renderAdminPersonalizeTab() : ''}
-      ${state.adminTab === 'seguranca' ? renderAdminSecurityAndCloudTab(supCreds) : ''}
     `;
 
     if (state.adminTab === 'seguranca') {
       refreshStorageDiagnostics();
+    }
+    if (state.adminTab === 'metricas') {
+      refreshMetricsTab();
+    }
+  }
+
+  /**
+   * ==========================================================================
+   * TÓPICO DE ESTOQUE (CONTROLE DE QUANTIDADES + ADIÇÃO RÁPIDA + BAIXA AUTOMÁTICA)
+   * ==========================================================================
+   */
+  function renderAdminStockTab() {
+    const categories = getCategories();
+    const products = state.products || [];
+    const totalUnits = products.reduce((sum, p) => sum + (typeof p.stock === 'number' && !isNaN(p.stock) ? Math.max(0, Math.floor(p.stock)) : 0), 0);
+    const lowStockCount = products.filter(p => typeof p.stock === 'number' && p.stock > 0 && p.stock <= 3).length;
+    const outOfStockCount = products.filter(p => !p.stock || p.stock <= 0).length;
+
+    return `
+      <div class="flex flex-col gap-4">
+        <!-- Resumo do Estoque -->
+        <div class="stock-kpi-grid">
+          <div class="stock-kpi-card">
+            <div class="stock-kpi-value">${products.length}</div>
+            <div class="stock-kpi-label">Produtos Cadastrados</div>
+          </div>
+          <div class="stock-kpi-card">
+            <div class="stock-kpi-value" style="color: var(--system-green);">${totalUnits}</div>
+            <div class="stock-kpi-label">Unidades em Estoque</div>
+          </div>
+          <div class="stock-kpi-card">
+            <div class="stock-kpi-value" style="color: var(--system-orange);">${lowStockCount}</div>
+            <div class="stock-kpi-label">Estoque Baixo (1-3)</div>
+          </div>
+          <div class="stock-kpi-card">
+            <div class="stock-kpi-value" style="color: var(--system-red);">${outOfStockCount}</div>
+            <div class="stock-kpi-label">Esgotados (0)</div>
+          </div>
+        </div>
+
+        <div class="admin-grid">
+          <!-- Adicionar Novo Produto Direto no Estoque -->
+          <div class="admin-card">
+            <h4 class="text-title3" style="margin-bottom: 4px;">➕ Entrada Rápida de Novo Produto no Estoque</h4>
+            <p class="text-caption1 text-secondary" style="margin-bottom: var(--space-4);">
+              Cadastre um produto novo já com a quantidade inicial em estoque (ou use a aba <strong>Produtos</strong> para adicionar várias fotos).
+            </p>
+            <form onsubmit="App.handleQuickAddStockProduct(event)">
+              <div class="form-group">
+                <label class="form-label" for="stock-new-name">Nome do Produto *</label>
+                <input type="text" id="stock-new-name" class="form-input" placeholder="Ex: Chinelo Slide Nuvem Preto" required />
+              </div>
+
+              <div class="grid" style="grid-template-columns: 1fr 1fr; gap: var(--space-3);">
+                <div class="form-group">
+                  <label class="form-label" for="stock-new-cat">Departamento *</label>
+                  <select id="stock-new-cat" class="form-select">
+                    ${categories.map(cat => `<option value="${escapeHtml(cat.id)}">${escapeHtml(cat.icon || '🏷️')} ${escapeHtml(cat.name)}</option>`).join('')}
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="stock-new-qty">Quantidade em Estoque *</label>
+                  <input type="number" id="stock-new-qty" class="form-input" min="0" step="1" value="10" required />
+                </div>
+              </div>
+
+              <div class="grid" style="grid-template-columns: 1fr 1fr; gap: var(--space-3);">
+                <div class="form-group">
+                  <label class="form-label" for="stock-new-price">Preço R$ (Opcional)</label>
+                  <input type="number" id="stock-new-price" class="form-input" min="0" step="0.01" placeholder="Ex: 79.90" />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="stock-new-photo">Foto Principal (Opcional)</label>
+                  <input type="file" id="stock-new-photo" accept="image/*" class="form-input" style="padding: 8px;" />
+                </div>
+              </div>
+
+              <button type="submit" class="hig-btn hig-btn-primary w-full">
+                📦 Adicionar ao Estoque e Publicar
+              </button>
+            </form>
+          </div>
+
+          <!-- Controle de Quantidade de Todos os Produtos -->
+          <div class="admin-card">
+            <h4 class="text-title3" style="margin-bottom: 4px;">📋 Controle de Quantidades (${products.length})</h4>
+            <p class="text-caption1 text-secondary" style="margin-bottom: var(--space-4);">
+              Sempre que um cliente finalizar um pedido para o WhatsApp, a quantidade abaixo diminui automaticamente e fica visível na vitrine.
+            </p>
+
+            ${products.length === 0 ? `
+              <div class="text-center p-6 text-secondary" style="background: var(--bg-tertiary); border-radius: 16px;">
+                <p class="text-subhead font-semibold">Nenhum produto no estoque ainda.</p>
+                <p class="text-caption1">Cadastre um produto ao lado ou na aba Produtos.</p>
+              </div>
+            ` : `
+              <div style="max-height: 480px; overflow-y: auto;">
+                ${products.map(prod => {
+                  const thumb = (prod.images && prod.images[0]) || 'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?auto=format&fit=crop&w=200&q=60';
+                  const qty = typeof prod.stock === 'number' && !isNaN(prod.stock) ? Math.max(0, Math.floor(prod.stock)) : 0;
+                  const statusClass = qty <= 0 ? 'out-of-stock' : qty <= 3 ? 'low-stock' : 'in-stock';
+                  const statusTxt = qty <= 0 ? 'Esgotado' : qty <= 3 ? 'Últimas un.' : 'Disponível';
+                  return `
+                    <div class="admin-product-row" style="flex-wrap: wrap;">
+                      <div class="flex items-center gap-3" style="min-width: 0; flex: 1;">
+                        <img src="${escapeHtml(thumb)}" alt="" class="admin-product-thumb" />
+                        <div style="min-width: 0;">
+                          <div class="text-subhead font-semibold" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                            ${escapeHtml(prod.name)}
+                          </div>
+                          <span class="product-stock-pill ${statusClass}" style="margin-bottom: 0; margin-top: 3px;">
+                            ${statusTxt}: ${qty} un.
+                          </span>
+                        </div>
+                      </div>
+
+                      <div class="stock-stepper">
+                        <button type="button" class="stock-stepper-btn" onclick="App.adjustProductStock('${prod.id}', -1)" title="Diminuir 1">−</button>
+                        <input
+                          type="number"
+                          min="0"
+                          class="stock-stepper-input"
+                          value="${qty}"
+                          onchange="App.setProductStockDirect('${prod.id}', this.value)"
+                          aria-label="Quantidade em estoque de ${escapeHtml(prod.name)}"
+                        />
+                        <button type="button" class="stock-stepper-btn" onclick="App.adjustProductStock('${prod.id}', 1)" title="Adicionar 1">+</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  /**
+   * ==========================================================================
+   * TÓPICO DE MÉTRICAS (TOP 10 PEDIDOS WHATSAPP + TOP 10 MAIS CLICADOS/VISTOS)
+   * ==========================================================================
+   */
+  function renderAdminMetricsTab() {
+    return `
+      <div class="flex flex-col gap-4">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <h4 class="text-title3" style="margin-bottom: 2px;">📈 Métricas & Rankings da Vitrine</h4>
+            <p class="text-caption1 text-secondary">
+              Acompanhe em tempo real os produtos mais pedidos no WhatsApp e os mais clicados/visualizados pelos clientes.
+            </p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" class="hig-btn hig-btn-secondary hig-btn-sm" onclick="App.refreshMetricsTab()">
+              🔄 Atualizar Dados
+            </button>
+            <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.handleResetMetrics()">
+              🗑️ Zerar Métricas
+            </button>
+          </div>
+        </div>
+
+        <div id="metrics-dashboard-content">
+          <div class="admin-card text-center p-6 text-secondary">
+            Carregando métricas sincronizadas...
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  async function refreshMetricsTab() {
+    const container = document.getElementById('metrics-dashboard-content');
+    if (!container) return;
+
+    try {
+      const metrics = await window.SupabaseService.getMetrics();
+      const entries = Object.values(metrics.products || {});
+
+      // Top 10 Pedidos Finalizados para o WhatsApp
+      const topOrders = entries
+        .filter(e => (Number(e.orders) || 0) > 0)
+        .sort((a, b) => (Number(b.orders) || 0) - (Number(a.orders) || 0) || (Number(b.units) || 0) - (Number(a.units) || 0))
+        .slice(0, 10);
+
+      // Top 10 Mais Selecionados / Clicados / Visualizados
+      const topClicks = entries
+        .filter(e => (Number(e.clicks) || 0) > 0)
+        .sort((a, b) => (Number(b.clicks) || 0) - (Number(a.clicks) || 0))
+        .slice(0, 10);
+
+      const maxOrders = topOrders.length > 0 ? Math.max(1, Number(topOrders[0].orders) || 1) : 1;
+      const maxClicks = topClicks.length > 0 ? Math.max(1, Number(topClicks[0].clicks) || 1) : 1;
+
+      const medalFor = idx => (idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`);
+
+      const findThumb = itemId => {
+        const prod = state.products.find(p => p.id === itemId);
+        return (prod && prod.images && prod.images[0]) || 'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?auto=format&fit=crop&w=200&q=60';
+      };
+
+      container.innerHTML = `
+        <div class="stock-kpi-grid">
+          <div class="stock-kpi-card">
+            <div class="stock-kpi-value" style="color: #20BD5A;">${Number(metrics.total_whatsapp_orders) || 0}</div>
+            <div class="stock-kpi-label">Pedidos Enviados p/ WhatsApp</div>
+          </div>
+          <div class="stock-kpi-card">
+            <div class="stock-kpi-value" style="color: var(--brand-accent);">${Number(metrics.total_clicks) || 0}</div>
+            <div class="stock-kpi-label">Cliques & Visualizações na Vitrine</div>
+          </div>
+          <div class="stock-kpi-card">
+            <div class="stock-kpi-value">${topOrders.length}</div>
+            <div class="stock-kpi-label">Produtos no Top Pedidos</div>
+          </div>
+          <div class="stock-kpi-card">
+            <div class="stock-kpi-value">${topClicks.length}</div>
+            <div class="stock-kpi-label">Produtos Mais Vistos</div>
+          </div>
+        </div>
+
+        <div class="admin-grid">
+          <!-- TOP 10 PEDIDOS FINALIZADOS PARA O WHATSAPP -->
+          <div class="admin-card">
+            <h4 class="text-headline" style="margin-bottom: 4px;">🏆 Top 10 — Pedidos Finalizados no WhatsApp</h4>
+            <p class="text-caption1 text-secondary" style="margin-bottom: var(--space-3);">
+              Os 10 itens que os clientes mais concluíram e enviaram para o seu WhatsApp.
+            </p>
+            ${topOrders.length === 0 ? `
+              <div class="text-center p-6 text-secondary" style="background: var(--bg-tertiary); border-radius: 14px;">
+                Nenhum pedido finalizado para o WhatsApp ainda. Assim que os clientes enviarem pedidos, o Top 10 aparecerá aqui!
+              </div>
+            ` : topOrders.map((item, idx) => {
+              const pct = Math.round(((Number(item.orders) || 0) / maxOrders) * 100);
+              return `
+                <div class="metrics-rank-row">
+                  <span class="metrics-medal">${medalFor(idx)}</span>
+                  <img src="${escapeHtml(findThumb(item.id))}" alt="" class="admin-product-thumb" style="width: 44px; height: 44px;" />
+                  <div style="flex: 1; min-width: 0;">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-footnote font-semibold" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(item.name)}</span>
+                      <span class="text-caption1 font-bold" style="color: #168A3E; white-space: nowrap;">${item.orders} ${item.orders === 1 ? 'pedido' : 'pedidos'} (${item.units || item.orders} un.)</span>
+                    </div>
+                    <div class="metrics-bar-track">
+                      <div class="metrics-bar-fill whatsapp" style="width: ${pct}%;"></div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- TOP 10 MAIS SELECIONADOS / CLICADOS / VISUALIZADOS -->
+          <div class="admin-card">
+            <h4 class="text-headline" style="margin-bottom: 4px;">👀 Top 10 — Mais Selecionados, Clicados & Vistos</h4>
+            <p class="text-caption1 text-secondary" style="margin-bottom: var(--space-3);">
+              Os 10 produtos que mais chamaram atenção (cliques nas fotos, escolha de tamanho e adição à sacola).
+            </p>
+            ${topClicks.length === 0 ? `
+              <div class="text-center p-6 text-secondary" style="background: var(--bg-tertiary); border-radius: 14px;">
+                Nenhuma interação registrada ainda. Os cliques e seleções dos clientes na vitrine aparecerão automaticamente aqui!
+              </div>
+            ` : topClicks.map((item, idx) => {
+              const pct = Math.round(((Number(item.clicks) || 0) / maxClicks) * 100);
+              return `
+                <div class="metrics-rank-row">
+                  <span class="metrics-medal">${medalFor(idx)}</span>
+                  <img src="${escapeHtml(findThumb(item.id))}" alt="" class="admin-product-thumb" style="width: 44px; height: 44px;" />
+                  <div style="flex: 1; min-width: 0;">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-footnote font-semibold" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(item.name)}</span>
+                      <span class="text-caption1 font-bold" style="color: var(--brand-accent); white-space: nowrap;">${item.clicks} ${item.clicks === 1 ? 'clique' : 'cliques'}</span>
+                    </div>
+                    <div class="metrics-bar-track">
+                      <div class="metrics-bar-fill" style="width: ${pct}%;"></div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      container.innerHTML = `<div class="admin-card text-center p-6 text-secondary">Não foi possível carregar as métricas no momento.</div>`;
     }
   }
 
@@ -1227,7 +1924,8 @@ const App = (() => {
       name: '',
       category: firstCat.id,
       description: '',
-      price: ''
+      price: '',
+      stock: 10
     };
 
     const currentCategory = categories.some(c => c.id === editing.category) ? editing.category : firstCat.id;
@@ -1268,20 +1966,20 @@ const App = (() => {
               <input type="hidden" id="prod-category" value="${escapeHtml(currentCategory)}" />
             </div>
 
-            <!-- Passo 2: Nome e Preço -->
-            <div class="grid" style="grid-template-columns: 1.4fr 1fr; gap: var(--space-3);">
-              <div class="form-group">
-                <label class="form-label" for="prod-name">2. Nome da Peça *</label>
-                <input
-                  type="text"
-                  id="prod-name"
-                  class="form-input"
-                  placeholder="Ex: Chinelo Nuvem Confort"
-                  value="${escapeHtml(editing.name)}"
-                  required
-                />
-              </div>
+            <!-- Passo 2: Nome, Preço e Estoque -->
+            <div class="form-group">
+              <label class="form-label" for="prod-name">2. Nome da Peça *</label>
+              <input
+                type="text"
+                id="prod-name"
+                class="form-input"
+                placeholder="Ex: Chinelo Nuvem Confort"
+                value="${escapeHtml(editing.name)}"
+                required
+              />
+            </div>
 
+            <div class="grid" style="grid-template-columns: 1fr 1fr; gap: var(--space-3);">
               <div class="form-group">
                 <label class="form-label" for="prod-price">Preço R$ (Opcional)</label>
                 <input
@@ -1292,6 +1990,20 @@ const App = (() => {
                   class="form-input"
                   placeholder="Ex: 69.90"
                   value="${editing.price !== null && editing.price !== undefined ? editing.price : ''}"
+                />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="prod-stock">Quantidade em Estoque *</label>
+                <input
+                  type="number"
+                  step="1"
+                  min="0"
+                  id="prod-stock"
+                  class="form-input"
+                  placeholder="Ex: 10"
+                  value="${editing.stock !== null && editing.stock !== undefined ? editing.stock : 10}"
+                  required
                 />
               </div>
             </div>
@@ -1408,7 +2120,7 @@ const App = (() => {
                           ${escapeHtml(prod.name)}
                         </div>
                         <div class="text-caption1 text-secondary">
-                          ${escapeHtml(catMeta.icon || '🏷️')} ${escapeHtml(catMeta.name)} • ${priceTxt}
+                          ${escapeHtml(catMeta.icon || '🏷️')} ${escapeHtml(catMeta.name)} • ${priceTxt} • <strong>Estoque: ${typeof prod.stock === 'number' ? prod.stock : 0}</strong>
                         </div>
                         <div class="text-caption2 text-tertiary">
                           Tam: ${(prod.sizes || []).join(', ')}
@@ -1546,18 +2258,18 @@ const App = (() => {
   /**
    * ABA 3: Editor Visual Completo de Estrutura & Aparência (100% Intuitivo)
    */
-  function renderAdminPersonalizeTab() {
+  function renderAdminPersonalizeTab(hideSubTabs = false) {
     const s = state.settings;
     const sub = state.personalizeSubTab || 'identidade';
     const categories = getCategories();
+    const benefits = getBenefits();
 
     return `
       <div class="admin-card">
-        <div class="flex items-center justify-between flex-wrap gap-3" style="margin-bottom: var(--space-3);">
+        <div class="flex items-center justify-between flex-wrap gap-3" style="margin-bottom: var(--space-4);">
           <div>
-            <h4 class="text-title3" style="margin-bottom: 2px;">🎨 Editor de Aparência & Estrutura do Site</h4>
-            <p class="text-caption1 text-secondary">
-              As mudanças aparecem em tempo real. Quando gostar do resultado, clique em <strong>Salvar Tudo</strong> lá embaixo!
+            <p class="text-footnote text-secondary">
+              As mudanças são aplicadas em tempo real na vitrine. Ao terminar, clique em <strong>Salvar Todas as Alterações</strong> no final da página.
             </p>
           </div>
           <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" onclick="App.resetAppearanceDefaults()">
@@ -1565,21 +2277,25 @@ const App = (() => {
           </button>
         </div>
 
-        <!-- Sub-abas Visuais -->
-        <div class="sub-tabs" role="tablist">
-          <button type="button" class="sub-tab-btn ${sub === 'identidade' ? 'active' : ''}" onclick="App.switchPersonalizeSubTab('identidade')">
-            🖼️ Identidade & Capa
-          </button>
-          <button type="button" class="sub-tab-btn ${sub === 'visual' ? 'active' : ''}" onclick="App.switchPersonalizeSubTab('visual')">
-            🎨 Cores, Tema & Vidro
-          </button>
-          <button type="button" class="sub-tab-btn ${sub === 'estrutura' ? 'active' : ''}" onclick="App.switchPersonalizeSubTab('estrutura')">
-            📐 Estrutura & Avisos
-          </button>
-          <button type="button" class="sub-tab-btn ${sub === 'categorias' ? 'active' : ''}" onclick="App.switchPersonalizeSubTab('categorias')">
-            🏷️ Categorias (${categories.length})
-          </button>
-        </div>
+        ${hideSubTabs ? '' : `
+          <div class="sub-tabs" role="tablist">
+            <button type="button" class="sub-tab-btn ${sub === 'identidade' ? 'active' : ''}" onclick="App.switchAdminTab('identidade')">
+              🖼️ Identidade & Capa
+            </button>
+            <button type="button" class="sub-tab-btn ${sub === 'visual' ? 'active' : ''}" onclick="App.switchAdminTab('visual')">
+              🎨 Cores, Tema & Vidro
+            </button>
+            <button type="button" class="sub-tab-btn ${sub === 'estrutura' ? 'active' : ''}" onclick="App.switchAdminTab('estrutura')">
+              📐 Estrutura & Avisos
+            </button>
+            <button type="button" class="sub-tab-btn ${sub === 'categorias' ? 'active' : ''}" onclick="App.switchAdminTab('categorias')">
+              🏷️ Categorias (${categories.length})
+            </button>
+            <button type="button" class="sub-tab-btn ${sub === 'beneficios' ? 'active' : ''}" onclick="App.switchAdminTab('beneficios')">
+              ✨ Benefícios (${benefits.length})
+            </button>
+          </div>
+        `}
 
         <!-- SUB-ABA 1: IDENTIDADE & CAPA (BANNER) -->
         ${sub === 'identidade' ? `
@@ -2100,20 +2816,156 @@ const App = (() => {
           </div>
         ` : ''}
 
-        <!-- SUB-ABA 4: CATEGORIAS PERSONALIZÁVEIS -->
+        <!-- SUB-ABA 4: CATEGORIAS, MOLDURAS E FOTOS DE DEPARTAMENTO -->
         ${sub === 'categorias' ? `
-          <div class="flex flex-col gap-3">
-            <p class="text-footnote text-secondary">
-              Renomeie as categorias atuais, troque os ícones ou crie novas categorias (ex: Bonés, Bolsas, Acessórios, Promoções).
-            </p>
+          <div class="flex flex-col gap-4">
+            <!-- 1. Estilo da Moldura dos Ícones de Departamento -->
+            <div class="p-4 bg-tertiary rounded-xl" style="border: 1px solid var(--separator);">
+              <div class="text-subhead font-semibold" style="margin-bottom: 4px;">🖼️ Moldura & Estilo dos Ícones de Departamento</div>
+              <p class="text-caption1 text-secondary" style="margin-bottom: 14px;">
+                Escolha o formato da moldura, o estilo da borda e o tamanho dos ícones de "Navegue por Departamento".
+              </p>
 
-            <!-- Lista de categorias existentes -->
+              <!-- Formato da Moldura -->
+              <div class="form-group">
+                <label class="form-label">1. Formato da Moldura</label>
+                <div class="option-tile-grid">
+                  <button type="button" class="option-tile ${(s.dept_frame_shape || 'circle') === 'circle' ? 'active' : ''}" onclick="App.previewSetting('dept_frame_shape', 'circle', true)">
+                    <span class="option-tile-icon">⭕</span>
+                    <span class="option-tile-title">Redondo</span>
+                    <span class="option-tile-desc">Estilo Stories</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.dept_frame_shape === 'squircle' ? 'active' : ''}" onclick="App.previewSetting('dept_frame_shape', 'squircle', true)">
+                    <span class="option-tile-icon">🔲</span>
+                    <span class="option-tile-title">Arredondado</span>
+                    <span class="option-tile-desc">Apple Squircle</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.dept_frame_shape === 'square' ? 'active' : ''}" onclick="App.previewSetting('dept_frame_shape', 'square', true)">
+                    <span class="option-tile-icon">⬛</span>
+                    <span class="option-tile-title">Quadrado</span>
+                    <span class="option-tile-desc">Editorial reto</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.dept_frame_shape === 'portrait' ? 'active' : ''}" onclick="App.previewSetting('dept_frame_shape', 'portrait', true)">
+                    <span class="option-tile-icon">📱</span>
+                    <span class="option-tile-title">Retrato 3:4</span>
+                    <span class="option-tile-desc">Lookbook vertical</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.dept_frame_shape === 'frameless' ? 'active' : ''}" onclick="App.previewSetting('dept_frame_shape', 'frameless', true)">
+                    <span class="option-tile-icon">✨</span>
+                    <span class="option-tile-title">Sem Moldura</span>
+                    <span class="option-tile-desc">Livre / aberto</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Estilo da Borda -->
+              <div class="form-group">
+                <label class="form-label">2. Estilo da Borda</label>
+                <div class="option-tile-grid">
+                  <button type="button" class="option-tile ${(s.dept_frame_border || 'solid') === 'solid' ? 'active' : ''}" onclick="App.previewSetting('dept_frame_border', 'solid', true)">
+                    <span class="option-tile-icon">○</span>
+                    <span class="option-tile-title">Sólida Limpa</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.dept_frame_border === 'accent' ? 'active' : ''}" onclick="App.previewSetting('dept_frame_border', 'accent', true)">
+                    <span class="option-tile-icon">🔴</span>
+                    <span class="option-tile-title">Cor da Loja</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.dept_frame_border === 'double' ? 'active' : ''}" onclick="App.previewSetting('dept_frame_border', 'double', true)">
+                    <span class="option-tile-icon">◎</span>
+                    <span class="option-tile-title">Aro Duplo</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.dept_frame_border === 'glass' ? 'active' : ''}" onclick="App.previewSetting('dept_frame_border', 'glass', true)">
+                    <span class="option-tile-icon">💧</span>
+                    <span class="option-tile-title">Liquid Glass</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.dept_frame_border === 'none' ? 'active' : ''}" onclick="App.previewSetting('dept_frame_border', 'none', true)">
+                    <span class="option-tile-icon">◌</span>
+                    <span class="option-tile-title">Sem Borda</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Tamanho dos Ícones -->
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label">3. Tamanho dos Ícones</label>
+                <div class="option-tile-grid">
+                  <button type="button" class="option-tile ${s.dept_icon_size === 'sm' ? 'active' : ''}" onclick="App.previewSetting('dept_icon_size', 'sm', true)">
+                    <span class="option-tile-title">Compacto</span>
+                    <span class="option-tile-desc">68 px</span>
+                  </button>
+                  <button type="button" class="option-tile ${(s.dept_icon_size || 'md') === 'md' ? 'active' : ''}" onclick="App.previewSetting('dept_icon_size', 'md', true)">
+                    <span class="option-tile-title">Médio (Padrão)</span>
+                    <span class="option-tile-desc">86 px</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.dept_icon_size === 'lg' ? 'active' : ''}" onclick="App.previewSetting('dept_icon_size', 'lg', true)">
+                    <span class="option-tile-title">Grande Destaque</span>
+                    <span class="option-tile-desc">112 px</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. Foto / Ícone do Departamento "Todos" -->
+            <div class="category-edit-row">
+              <div class="flex items-center gap-3 flex-wrap">
+                <div class="cat-admin-media-preview">
+                  ${s.all_category_image
+                    ? `<img src="${escapeHtml(s.all_category_image)}" alt="Todos" />`
+                    : escapeHtml(s.all_category_icon || '🛍️')}
+                </div>
+                <div style="flex: 1; min-width: 180px;">
+                  <div class="text-subhead font-semibold">Departamento "Todos os Produtos"</div>
+                  <div class="text-caption1 text-secondary">Coloque uma foto da loja ou escolha um emoji.</div>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <input
+                    type="text"
+                    class="form-input text-center"
+                    style="width: 58px; min-height: 36px; padding: 4px;"
+                    value="${escapeHtml(s.all_category_icon || '🛍️')}"
+                    title="Emoji padrão"
+                    onchange="App.previewSetting('all_category_icon', this.value.trim() || '🛍️', true)"
+                  />
+                  <label class="hig-btn hig-btn-secondary hig-btn-sm cursor-pointer">
+                    📷 Foto
+                    <input type="file" accept="image/*" style="display: none;" onchange="App.handleAllCategoryImageUpload(event)" />
+                  </label>
+                  ${s.all_category_image ? `
+                    <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.clearAllCategoryImage()">
+                      Remover Foto
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. Lista de Categorias Existentes (com Foto, Ícone, Nome e Tamanhos) -->
             <div>
+              <label class="form-label">Departamentos da Loja (Toque em 📷 Foto para trocar o ícone por uma imagem)</label>
               ${categories.map((cat, idx) => `
                 <div class="category-edit-row">
+                  <div class="flex items-center gap-3 flex-wrap" style="margin-bottom: 10px;">
+                    <div class="cat-admin-media-preview">
+                      ${cat.image
+                        ? `<img src="${escapeHtml(cat.image)}" alt="${escapeHtml(cat.name)}" />`
+                        : escapeHtml(cat.icon || '🏷️')}
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap" style="flex: 1;">
+                      <label class="hig-btn hig-btn-secondary hig-btn-sm cursor-pointer">
+                        📷 ${cat.image ? 'Trocar Foto' : 'Colocar Foto'}
+                        <input type="file" accept="image/*" style="display: none;" onchange="App.handleCategoryImageUpload(event, ${idx})" />
+                      </label>
+                      ${cat.image ? `
+                        <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.clearCategoryImage(${idx})">
+                          Usar Emoji
+                        </button>
+                      ` : ''}
+                    </div>
+                  </div>
+
                   <div class="grid" style="grid-template-columns: 74px 1fr 1fr; gap: 8px; margin-bottom: 8px;">
                     <div>
-                      <label class="form-label" style="font-size: 11px;">Ícone</label>
+                      <label class="form-label" style="font-size: 11px;">Emoji</label>
                       <input
                         type="text"
                         class="form-input text-center"
@@ -2161,12 +3013,12 @@ const App = (() => {
               `).join('')}
             </div>
 
-            <!-- Adicionar Nova Categoria -->
+            <!-- 4. Adicionar Nova Categoria -->
             <div class="p-4 bg-tertiary rounded-xl" style="border: 1px dashed var(--separator-opaque);">
               <div class="text-subhead font-semibold" style="margin-bottom: 10px;">➕ Criar Nova Categoria</div>
               <div class="grid" style="grid-template-columns: 74px 1fr 1fr; gap: 8px; margin-bottom: 8px;">
                 <div>
-                  <label class="form-label" style="font-size: 11px;">Ícone</label>
+                  <label class="form-label" style="font-size: 11px;">Emoji</label>
                   <input type="text" id="new-cat-icon" class="form-input text-center" value="🧢" />
                 </div>
                 <div>
@@ -2182,8 +3034,15 @@ const App = (() => {
                 <label class="form-label" style="font-size: 11px;">Tamanhos Padrão (separados por vírgula)</label>
                 <input type="text" id="new-cat-sizes" class="form-input" value="Único" placeholder="Ex: Único ou P, M, G" />
               </div>
+              <div class="flex items-center gap-2 flex-wrap" style="margin-bottom: 10px;">
+                <label class="hig-btn hig-btn-ghost hig-btn-sm cursor-pointer">
+                  📷 Anexar Foto do Departamento (Opcional)
+                  <input type="file" accept="image/*" style="display: none;" onchange="App.handleNewCategoryImageUpload(event)" />
+                </label>
+                <span id="new-cat-photo-status" class="text-caption1 text-secondary"></span>
+              </div>
               <div style="margin-bottom: 12px;">
-                <span class="text-caption2 text-secondary">Toque para escolher um ícone rápido:</span>
+                <span class="text-caption2 text-secondary">Ou toque para escolher um emoji rápido:</span>
                 <div class="emoji-picker-strip">
                   ${CATEGORY_EMOJIS.map(em => `
                     <button type="button" class="emoji-btn" onclick="App.pickNewCategoryEmoji('${em}')">${em}</button>
@@ -2192,6 +3051,232 @@ const App = (() => {
               </div>
               <button type="button" class="hig-btn hig-btn-secondary hig-btn-sm w-full" onclick="App.addNewCategory()">
                 + Adicionar Categoria à Loja
+              </button>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- SUB-ABA 5: FAIXA DE BENEFÍCIOS (MOLDURAS, FOTOS E TEXTOS) -->
+        ${sub === 'beneficios' ? `
+          <div class="flex flex-col gap-4">
+            <!-- Ativar/Desativar Faixa de Benefícios -->
+            <label class="toggle-switch-row" style="margin-bottom: 0;">
+              <div>
+                <div class="text-subhead font-semibold">Mostrar Faixa de Benefícios abaixo do Banner</div>
+                <div class="text-caption1 text-secondary">Ative ou oculte os cartões de vantagens da loja</div>
+              </div>
+              <input type="checkbox" ${s.show_benefits_bar !== false ? 'checked' : ''} onchange="App.previewSetting('show_benefits_bar', this.checked, true)" />
+            </label>
+
+            <!-- 1. Estilo dos Cartões e Molduras dos Ícones -->
+            <div class="p-4 bg-tertiary rounded-xl" style="border: 1px solid var(--separator);">
+              <div class="text-subhead font-semibold" style="margin-bottom: 4px;">🖼️ Moldura & Aparência dos Cartões de Benefícios</div>
+              <p class="text-caption1 text-secondary" style="margin-bottom: 14px;">
+                Personalize o visual dos cartões, a moldura dos ícones/fotos e o tamanho com prévia em tempo real.
+              </p>
+
+              <!-- Estilo do Cartão -->
+              <div class="form-group">
+                <label class="form-label">1. Estilo do Cartão</label>
+                <div class="option-tile-grid">
+                  <button type="button" class="option-tile ${(s.benefits_card_style || 'card') === 'card' ? 'active' : ''}" onclick="App.previewSetting('benefits_card_style', 'card', true)">
+                    <span class="option-tile-icon">▭</span>
+                    <span class="option-tile-title">Cartão Limpo</span>
+                    <span class="option-tile-desc">Sólido padrão</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.benefits_card_style === 'glass' ? 'active' : ''}" onclick="App.previewSetting('benefits_card_style', 'glass', true)">
+                    <span class="option-tile-icon">💧</span>
+                    <span class="option-tile-title">Liquid Glass</span>
+                    <span class="option-tile-desc">Vidro translúcido</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.benefits_card_style === 'accent' ? 'active' : ''}" onclick="App.previewSetting('benefits_card_style', 'accent', true)">
+                    <span class="option-tile-icon">🔴</span>
+                    <span class="option-tile-title">Borda Colorida</span>
+                    <span class="option-tile-desc">Cor da loja</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.benefits_card_style === 'minimal' ? 'active' : ''}" onclick="App.previewSetting('benefits_card_style', 'minimal', true)">
+                    <span class="option-tile-icon">✨</span>
+                    <span class="option-tile-title">Sem Cartão</span>
+                    <span class="option-tile-desc">Livre na faixa</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Formato da Moldura do Ícone -->
+              <div class="form-group">
+                <label class="form-label">2. Formato da Moldura do Ícone / Foto</label>
+                <div class="option-tile-grid">
+                  <button type="button" class="option-tile ${(s.benefits_icon_shape || 'circle') === 'circle' ? 'active' : ''}" onclick="App.previewSetting('benefits_icon_shape', 'circle', true)">
+                    <span class="option-tile-icon">⭕</span>
+                    <span class="option-tile-title">Redondo</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.benefits_icon_shape === 'squircle' ? 'active' : ''}" onclick="App.previewSetting('benefits_icon_shape', 'squircle', true)">
+                    <span class="option-tile-icon">🔲</span>
+                    <span class="option-tile-title">Arredondado</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.benefits_icon_shape === 'square' ? 'active' : ''}" onclick="App.previewSetting('benefits_icon_shape', 'square', true)">
+                    <span class="option-tile-icon">⬛</span>
+                    <span class="option-tile-title">Quadrado</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.benefits_icon_shape === 'frameless' ? 'active' : ''}" onclick="App.previewSetting('benefits_icon_shape', 'frameless', true)">
+                    <span class="option-tile-icon">✨</span>
+                    <span class="option-tile-title">Sem Moldura</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Estilo da Borda do Ícone -->
+              <div class="form-group">
+                <label class="form-label">3. Borda da Moldura do Ícone</label>
+                <div class="option-tile-grid">
+                  <button type="button" class="option-tile ${(s.benefits_icon_border || 'soft') === 'soft' ? 'active' : ''}" onclick="App.previewSetting('benefits_icon_border', 'soft', true)">
+                    <span class="option-tile-icon">○</span>
+                    <span class="option-tile-title">Suave</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.benefits_icon_border === 'accent' ? 'active' : ''}" onclick="App.previewSetting('benefits_icon_border', 'accent', true)">
+                    <span class="option-tile-icon">🔴</span>
+                    <span class="option-tile-title">Cor da Loja</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.benefits_icon_border === 'double' ? 'active' : ''}" onclick="App.previewSetting('benefits_icon_border', 'double', true)">
+                    <span class="option-tile-icon">◎</span>
+                    <span class="option-tile-title">Aro Duplo</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.benefits_icon_border === 'glass' ? 'active' : ''}" onclick="App.previewSetting('benefits_icon_border', 'glass', true)">
+                    <span class="option-tile-icon">💧</span>
+                    <span class="option-tile-title">Liquid Glass</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.benefits_icon_border === 'none' ? 'active' : ''}" onclick="App.previewSetting('benefits_icon_border', 'none', true)">
+                    <span class="option-tile-icon">◌</span>
+                    <span class="option-tile-title">Sem Borda</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Tamanho do Ícone -->
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label">4. Tamanho do Ícone / Foto</label>
+                <div class="option-tile-grid">
+                  <button type="button" class="option-tile ${s.benefits_icon_size === 'sm' ? 'active' : ''}" onclick="App.previewSetting('benefits_icon_size', 'sm', true)">
+                    <span class="option-tile-title">Compacto</span>
+                    <span class="option-tile-desc">36 px</span>
+                  </button>
+                  <button type="button" class="option-tile ${(s.benefits_icon_size || 'md') === 'md' ? 'active' : ''}" onclick="App.previewSetting('benefits_icon_size', 'md', true)">
+                    <span class="option-tile-title">Médio (Padrão)</span>
+                    <span class="option-tile-desc">46 px</span>
+                  </button>
+                  <button type="button" class="option-tile ${s.benefits_icon_size === 'lg' ? 'active' : ''}" onclick="App.previewSetting('benefits_icon_size', 'lg', true)">
+                    <span class="option-tile-title">Grande</span>
+                    <span class="option-tile-desc">58 px</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. Editar Itens da Faixa de Benefícios (Foto, Emoji, Título, Subtítulo) -->
+            <div>
+              <label class="form-label">Cartões de Benefícios Ativos (Troque fotos, emojis e textos)</label>
+              ${benefits.map((ben, idx) => `
+                <div class="category-edit-row">
+                  <div class="flex items-center gap-3 flex-wrap" style="margin-bottom: 10px;">
+                    <div class="cat-admin-media-preview">
+                      ${ben.image
+                        ? `<img src="${escapeHtml(ben.image)}" alt="${escapeHtml(ben.title)}" />`
+                        : escapeHtml(ben.icon || '✨')}
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap" style="flex: 1;">
+                      <label class="hig-btn hig-btn-secondary hig-btn-sm cursor-pointer">
+                        📷 ${ben.image ? 'Trocar Foto' : 'Colocar Foto'}
+                        <input type="file" accept="image/*" style="display: none;" onchange="App.handleBenefitImageUpload(event, ${idx})" />
+                      </label>
+                      ${ben.image ? `
+                        <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.clearBenefitImage(${idx})">
+                          Usar Emoji
+                        </button>
+                      ` : ''}
+                      ${benefits.length > 1 ? `
+                        <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" onclick="App.deleteBenefit(${idx})" title="Apagar cartão">
+                          🗑️ Apagar
+                        </button>
+                      ` : ''}
+                    </div>
+                  </div>
+
+                  <div class="grid" style="grid-template-columns: 74px 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+                    <div>
+                      <label class="form-label" style="font-size: 11px;">Emoji</label>
+                      <input
+                        type="text"
+                        class="form-input text-center"
+                        value="${escapeHtml(ben.icon || '✨')}"
+                        onchange="App.updateBenefitField(${idx}, 'icon', this.value)"
+                      />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size: 11px;">Título</label>
+                      <input
+                        type="text"
+                        class="form-input"
+                        value="${escapeHtml(ben.title)}"
+                        oninput="App.updateBenefitField(${idx}, 'title', this.value)"
+                      />
+                    </div>
+                    <div>
+                      <label class="form-label" style="font-size: 11px;">Ação ao clicar</label>
+                      <select class="form-select" onchange="App.updateBenefitField(${idx}, 'action', this.value)">
+                        <option value="none" ${(ben.action || 'none') === 'none' ? 'selected' : ''}>Apenas informativo</option>
+                        <option value="whatsapp" ${ben.action === 'whatsapp' ? 'selected' : ''}>Abrir WhatsApp</option>
+                        <option value="lgpd" ${ben.action === 'lgpd' ? 'selected' : ''}>Abrir Central LGPD</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="form-label" style="font-size: 11px;">Subtítulo / Descrição Curta</label>
+                    <input
+                      type="text"
+                      class="form-input"
+                      value="${escapeHtml(ben.subtitle || '')}"
+                      oninput="App.updateBenefitField(${idx}, 'subtitle', this.value)"
+                    />
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+
+            <!-- 3. Adicionar Novo Cartão de Benefício -->
+            <div class="p-4 bg-tertiary rounded-xl" style="border: 1px dashed var(--separator-opaque);">
+              <div class="text-subhead font-semibold" style="margin-bottom: 10px;">➕ Adicionar Novo Benefício / Destaque</div>
+              <div class="grid" style="grid-template-columns: 74px 1fr; gap: 8px; margin-bottom: 8px;">
+                <div>
+                  <label class="form-label" style="font-size: 11px;">Emoji</label>
+                  <input type="text" id="new-ben-icon" class="form-input text-center" value="🎁" />
+                </div>
+                <div>
+                  <label class="form-label" style="font-size: 11px;">Título *</label>
+                  <input type="text" id="new-ben-title" class="form-input" placeholder="Ex: Troca Garantida ou Desconto no Pix" />
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom: 8px;">
+                <label class="form-label" style="font-size: 11px;">Descrição Curta</label>
+                <input type="text" id="new-ben-sub" class="form-input" placeholder="Ex: Consulte condições no WhatsApp" />
+              </div>
+              <div class="flex items-center gap-2 flex-wrap" style="margin-bottom: 10px;">
+                <label class="hig-btn hig-btn-ghost hig-btn-sm cursor-pointer">
+                  📷 Anexar Foto / Ícone (Opcional)
+                  <input type="file" accept="image/*" style="display: none;" onchange="App.handleNewBenefitImageUpload(event)" />
+                </label>
+                <span id="new-ben-photo-status" class="text-caption1 text-secondary"></span>
+              </div>
+              <div style="margin-bottom: 12px;">
+                <span class="text-caption2 text-secondary">Ou toque para escolher um emoji rápido:</span>
+                <div class="emoji-picker-strip">
+                  ${BENEFIT_EMOJIS.map(em => `
+                    <button type="button" class="emoji-btn" onclick="App.pickNewBenefitEmoji('${em}')">${em}</button>
+                  `).join('')}
+                </div>
+              </div>
+              <button type="button" class="hig-btn hig-btn-secondary hig-btn-sm w-full" onclick="App.addNewBenefit()">
+                + Adicionar Cartão de Benefício
               </button>
             </div>
           </div>
@@ -2436,10 +3521,14 @@ service cloud.firestore {
     const name = document.getElementById('prod-name').value.trim();
     const category = document.getElementById('prod-category').value;
     const priceRaw = document.getElementById('prod-price').value.trim();
+    const stockRaw = document.getElementById('prod-stock')?.value.trim();
     const description = document.getElementById('prod-desc').value.trim();
     const sizesRaw = document.getElementById('prod-custom-sizes').value;
 
     const sizes = sizesRaw.split(',').map(s => s.trim()).filter(Boolean);
+    const stock = stockRaw !== '' && stockRaw !== undefined && !isNaN(Number(stockRaw))
+      ? Math.max(0, Math.floor(Number(stockRaw)))
+      : 0;
 
     if (!name) {
       showToast('Digite o nome do produto.');
@@ -2458,6 +3547,7 @@ service cloud.firestore {
         category,
         description,
         price: priceRaw !== '' ? Number(priceRaw) : null,
+        stock,
         sizes,
         images: [...state.formImages]
       });
@@ -2509,6 +3599,94 @@ service cloud.firestore {
   }
 
   /**
+   * ==========================================================================
+   * AÇÕES DE ESTOQUE & MÉTRICAS (PAINEL ADMIN)
+   * ==========================================================================
+   */
+  async function adjustProductStock(productId, delta) {
+    const prod = state.products.find(p => p.id === productId);
+    if (!prod) return;
+    const current = typeof prod.stock === 'number' && !isNaN(prod.stock) ? prod.stock : 0;
+    const nextQty = Math.max(0, current + delta);
+    await setProductStockDirect(productId, nextQty);
+  }
+
+  async function setProductStockDirect(productId, rawQty) {
+    const safeQty = Math.max(0, Math.floor(Number(rawQty) || 0));
+    try {
+      await window.SupabaseService.updateProductStock(productId, safeQty);
+      state.products = await window.SupabaseService.getProducts();
+      renderCatalog();
+      renderAdminDashboard();
+      showToast(`Estoque atualizado para ${safeQty} ${safeQty === 1 ? 'unidade' : 'unidades'}!`);
+    } catch (err) {
+      showToast(err.message || 'Erro ao atualizar estoque.');
+    }
+  }
+
+  async function handleQuickAddStockProduct(event) {
+    event.preventDefault();
+    const name = (document.getElementById('stock-new-name')?.value || '').trim();
+    const category = document.getElementById('stock-new-cat')?.value || getCategories()[0].id;
+    const qtyRaw = document.getElementById('stock-new-qty')?.value;
+    const priceRaw = (document.getElementById('stock-new-price')?.value || '').trim();
+    const photoInput = document.getElementById('stock-new-photo');
+
+    if (!name) {
+      showToast('Digite o nome do produto.');
+      return;
+    }
+
+    const stock = Math.max(0, Math.floor(Number(qtyRaw) || 0));
+    const catMeta = getCategoryMeta(category);
+    const defaultSizes = Array.isArray(catMeta.defaultSizes) && catMeta.defaultSizes.length > 0
+      ? [...catMeta.defaultSizes]
+      : ['Único'];
+
+    const images = [];
+    if (photoInput && photoInput.files && photoInput.files[0]) {
+      try {
+        const compressed = await compressImageFile(photoInput.files[0], 900, 0.82);
+        images.push(compressed);
+      } catch {
+        // segue sem foto se falhar
+      }
+    }
+
+    try {
+      await window.SupabaseService.saveProduct({
+        name,
+        category,
+        description: '',
+        price: priceRaw !== '' ? Number(priceRaw) : null,
+        stock,
+        sizes: defaultSizes,
+        images
+      });
+
+      state.products = await window.SupabaseService.getProducts();
+      renderCatalog();
+      renderAdminDashboard();
+      showToast(`"${name}" adicionado ao estoque (${stock} un.) e publicado na vitrine!`);
+    } catch (err) {
+      showToast(err.message || 'Erro ao adicionar produto no estoque.');
+    }
+  }
+
+  async function handleResetMetrics() {
+    if (!confirm('Deseja zerar os contadores de métricas (Top 10 Pedidos e Top 10 Cliques)? Seus produtos e estoque NÃO serão alterados.')) {
+      return;
+    }
+    try {
+      await window.SupabaseService.resetMetrics();
+      await refreshMetricsTab();
+      showToast('Métricas zeradas com sucesso!');
+    } catch {
+      showToast('Erro ao zerar métricas.');
+    }
+  }
+
+  /**
    * Salvar configurações de WhatsApp e Contato (Aba 2)
    */
   async function handleSaveWhatsappSettings(event) {
@@ -2552,7 +3730,7 @@ service cloud.firestore {
    */
   function switchPersonalizeSubTab(subTab) {
     state.personalizeSubTab = subTab;
-    renderAdminDashboard();
+    switchAdminTab(subTab);
   }
 
   function previewSetting(key, value, rerenderPanel = false) {
@@ -2619,9 +3797,9 @@ service cloud.firestore {
       let resultSrc = '';
 
       if (isVideo || isGif) {
-        // Preserva 100% da animação de GIFs e Vídeos MP4/WebM
-        if (file.size > 750 * 1024) {
-          showToast('Atenção: este GIF/vídeo tem mais de 750 KB. Para sincronizar na nuvem Firebase, prefira um arquivo menor ou cole o link (URL) abaixo.');
+        // Preserva 100% da animação de GIFs e Vídeos MP4/WebM (sincronizados em blocos na nuvem Firebase)
+        if (file.size > 6 * 1024 * 1024) {
+          showToast('Arquivo muito grande (> 6 MB). Para abertura mais rápida no celular, prefira GIFs/vídeos curtos de até 5 MB.');
         }
         resultSrc = await new Promise((resolve, reject) => {
           const reader = new FileReader();
@@ -2676,6 +3854,71 @@ service cloud.firestore {
     showToast('GIF/vídeo padrão restaurado nas duas laterais!');
   }
 
+  let pendingNewCategoryImage = '';
+
+  async function handleAllCategoryImageUpload(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 320, 0.82);
+      state.settings.all_category_image = dataUrl;
+      applyThemeAndBranding();
+      renderAdminDashboard();
+      showToast('Foto do departamento "Todos" atualizada! Clique em Salvar para fixar.');
+    } catch {
+      showToast('Erro ao carregar foto do departamento.');
+    }
+  }
+
+  function clearAllCategoryImage() {
+    state.settings.all_category_image = '';
+    applyThemeAndBranding();
+    renderAdminDashboard();
+    showToast('Foto removida. Voltando ao emoji.');
+  }
+
+  async function handleCategoryImageUpload(event, idx) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 320, 0.82);
+      const cats = [...getCategories()];
+      if (!cats[idx]) return;
+      cats[idx] = { ...cats[idx], image: dataUrl };
+      state.settings.categories = cats;
+      applyThemeAndBranding();
+      renderCatalog();
+      renderAdminDashboard();
+      showToast(`Foto de "${cats[idx].name}" aplicada! Clique em Salvar para fixar.`);
+    } catch {
+      showToast('Erro ao carregar foto da categoria.');
+    }
+  }
+
+  function clearCategoryImage(idx) {
+    const cats = [...getCategories()];
+    if (!cats[idx]) return;
+    cats[idx] = { ...cats[idx], image: '' };
+    state.settings.categories = cats;
+    applyThemeAndBranding();
+    renderCatalog();
+    renderAdminDashboard();
+    showToast(`Foto de "${cats[idx].name}" removida.`);
+  }
+
+  async function handleNewCategoryImageUpload(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      pendingNewCategoryImage = await compressImageFile(file, 320, 0.82);
+      const statusEl = document.getElementById('new-cat-photo-status');
+      if (statusEl) statusEl.textContent = '✅ Foto anexada!';
+      showToast('Foto pronta! Agora clique em "+ Adicionar Categoria à Loja".');
+    } catch {
+      showToast('Erro ao carregar foto da nova categoria.');
+    }
+  }
+
   function updateCategoryField(idx, field, val) {
     const cats = [...getCategories()];
     if (!cats[idx]) return;
@@ -2724,10 +3967,12 @@ service cloud.firestore {
       id: uniqueId,
       name,
       icon: icon || '🏷️',
+      image: pendingNewCategoryImage || '',
       sizeLabel: sizeLabel || 'Tamanho',
       defaultSizes: defaultSizes.length > 0 ? defaultSizes : ['Único']
     });
 
+    pendingNewCategoryImage = '';
     state.settings.categories = cats;
     applyThemeAndBranding();
     renderCatalog();
@@ -2749,6 +3994,103 @@ service cloud.firestore {
     renderCatalog();
     renderAdminDashboard();
     showToast(`Categoria "${removed.name}" removida.`);
+  }
+
+  let pendingNewBenefitImage = '';
+
+  async function handleBenefitImageUpload(event, idx) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 240, 0.84);
+      const list = [...getBenefits()];
+      if (!list[idx]) return;
+      list[idx] = { ...list[idx], image: dataUrl };
+      state.settings.benefits_items = list;
+      renderBenefitsBar();
+      renderAdminDashboard();
+      showToast(`Foto de "${list[idx].title}" aplicada! Clique em Salvar para fixar.`);
+    } catch {
+      showToast('Erro ao carregar foto do benefício.');
+    }
+  }
+
+  function clearBenefitImage(idx) {
+    const list = [...getBenefits()];
+    if (!list[idx]) return;
+    list[idx] = { ...list[idx], image: '' };
+    state.settings.benefits_items = list;
+    renderBenefitsBar();
+    renderAdminDashboard();
+    showToast('Foto removida. Voltando ao emoji.');
+  }
+
+  function updateBenefitField(idx, field, val) {
+    const list = [...getBenefits()];
+    if (!list[idx]) return;
+    list[idx] = { ...list[idx], [field]: typeof val === 'string' ? val : list[idx][field] };
+    state.settings.benefits_items = list;
+    renderBenefitsBar();
+  }
+
+  function deleteBenefit(idx) {
+    const list = [...getBenefits()];
+    if (list.length <= 1) {
+      showToast('Mantenha pelo menos 1 benefício (ou oculte a faixa inteira acima).');
+      return;
+    }
+    const removed = list[idx];
+    if (!confirm(`Apagar o cartão "${removed.title}"?`)) return;
+    list.splice(idx, 1);
+    state.settings.benefits_items = list;
+    renderBenefitsBar();
+    renderAdminDashboard();
+    showToast(`Cartão "${removed.title}" apagado.`);
+  }
+
+  async function handleNewBenefitImageUpload(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      pendingNewBenefitImage = await compressImageFile(file, 240, 0.84);
+      const statusEl = document.getElementById('new-ben-photo-status');
+      if (statusEl) statusEl.textContent = '✅ Foto anexada!';
+      showToast('Foto pronta! Agora clique em "+ Adicionar Cartão de Benefício".');
+    } catch {
+      showToast('Erro ao carregar foto.');
+    }
+  }
+
+  function pickNewBenefitEmoji(emoji) {
+    const el = document.getElementById('new-ben-icon');
+    if (el) el.value = emoji;
+  }
+
+  function addNewBenefit() {
+    const icon = (document.getElementById('new-ben-icon')?.value || '✨').trim();
+    const title = (document.getElementById('new-ben-title')?.value || '').trim();
+    const subtitle = (document.getElementById('new-ben-sub')?.value || '').trim();
+
+    if (!title) {
+      showToast('Digite um título para o novo benefício.');
+      return;
+    }
+
+    const list = [...getBenefits()];
+    list.push({
+      id: `ben-${Date.now()}`,
+      icon: icon || '✨',
+      image: pendingNewBenefitImage || '',
+      title,
+      subtitle,
+      action: 'none'
+    });
+
+    pendingNewBenefitImage = '';
+    state.settings.benefits_items = list;
+    renderBenefitsBar();
+    renderAdminDashboard();
+    showToast(`Benefício "${title}" adicionado! Clique em "Salvar Todas as Alterações" para gravar.`);
   }
 
   async function resetAppearanceDefaults() {
@@ -3069,12 +4411,12 @@ service cloud.firestore {
     // Fechar modais com tecla Escape
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
-        ['pre-checkin-modal', 'admin-modal', 'lgpd-modal'].forEach(closeModal);
+        ['pre-checkin-modal', 'lgpd-modal'].forEach(closeModal);
       }
     });
 
-    // Fechar modais ao clicar no fundo escuro (backdrop)
-    ['pre-checkin-modal', 'admin-modal', 'lgpd-modal'].forEach(id => {
+    // Fechar modais flutuantes ao clicar no fundo escuro (backdrop)
+    ['pre-checkin-modal', 'lgpd-modal'].forEach(id => {
       const modalEl = document.getElementById(id);
       if (modalEl) {
         modalEl.addEventListener('click', e => {
@@ -3089,6 +4431,7 @@ service cloud.firestore {
   return {
     init,
     setCategory,
+    trackProductInteraction,
     selectSize,
     changeProductImage,
     addToBag,
@@ -3103,6 +4446,7 @@ service cloud.firestore {
     verifyAdminPin,
     lockAdminSession,
     switchAdminTab,
+    toggleAdminMobileMenu,
     handleCategoryChangeInForm,
     toggleAdminSize,
     syncCustomSizesInput,
@@ -3112,6 +4456,11 @@ service cloud.firestore {
     startEditProduct,
     cancelEditProduct,
     handleDeleteProduct,
+    adjustProductStock,
+    setProductStockDirect,
+    handleQuickAddStockProduct,
+    refreshMetricsTab,
+    handleResetMetrics,
     handleSaveWhatsappSettings,
     testWhatsappConnection,
     switchPersonalizeSubTab,
@@ -3124,11 +4473,23 @@ service cloud.firestore {
     clearHeroSideMedia,
     mirrorHeroSideMedia,
     restoreDefaultHeroSideMedia,
+    handleAllCategoryImageUpload,
+    clearAllCategoryImage,
+    handleCategoryImageUpload,
+    clearCategoryImage,
+    handleNewCategoryImageUpload,
     updateCategoryField,
     updateCategorySizes,
     pickNewCategoryEmoji,
     addNewCategory,
     deleteCategory,
+    handleBenefitImageUpload,
+    clearBenefitImage,
+    updateBenefitField,
+    deleteBenefit,
+    handleNewBenefitImageUpload,
+    pickNewBenefitEmoji,
+    addNewBenefit,
     resetAppearanceDefaults,
     handleSavePersonalization,
     handleUpdateAdminPin,

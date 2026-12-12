@@ -106,14 +106,17 @@
   </header>
 
   <!-- ========================================================================
-       3. BANNER DE CAMPANHA EDITORIAL (FULL-WIDTH ESTILO DI GASPI + MÍDIAS LATERAIS)
+       3. BANNER DE CAMPANHA EDITORIAL (FULL-WIDTH SEM LIMITE DE TELA + MÍDIAS LATERAIS)
        ======================================================================== -->
   <section id="hero-banner" class="dg-hero-banner" aria-label="Destaque da coleção">
-    <div id="hero-inner-grid" class="dg-hero-inner">
-      <!-- Mídia Lateral Esquerda (GIF / Vídeo / Imagem em Loop Contínuo) -->
-      <div id="hero-side-left" class="dg-hero-side-slot hidden" aria-hidden="true"></div>
+    <!-- Mídia Lateral Esquerda Full-Bleed (Ponta a ponta, sem moldura e sem cortes) -->
+    <div id="hero-side-left" class="dg-hero-side-slot dg-hero-side-left hidden" aria-hidden="true"></div>
 
-      <!-- Texto Principal Central (Livre e sem interferência) -->
+    <!-- Mídia Lateral Direita Full-Bleed (Ponta a ponta, sem moldura e sem cortes) -->
+    <div id="hero-side-right" class="dg-hero-side-slot dg-hero-side-right hidden" aria-hidden="true"></div>
+
+    <div id="hero-inner-grid" class="dg-hero-inner">
+      <!-- Texto Principal Central (Livre, nítido e sem interferência) -->
       <div class="hero-content-wrap">
         <span class="hero-badge-pill" id="hero-badge-display">
           ✨ NOVA COLEÇÃO • MODA DOS PÉS À CABEÇA
@@ -130,46 +133,14 @@
           <div class="store-info-pills" id="store-info-pills"></div>
         </div>
       </div>
-
-      <!-- Mídia Lateral Direita (GIF / Vídeo / Imagem em Loop Contínuo) -->
-      <div id="hero-side-right" class="dg-hero-side-slot hidden" aria-hidden="true"></div>
     </div>
   </section>
 
   <!-- ========================================================================
-       4. FAIXA DE BENEFÍCIOS & CONFIANÇA (ESTILO DI GASPI)
+       4. FAIXA DE BENEFÍCIOS & CONFIANÇA (PERSONALIZÁVEL NO PAINEL ADMIN)
        ======================================================================== -->
   <section id="benefits-bar" class="dg-benefits-wrapper" aria-label="Vantagens da loja">
-    <div class="dg-benefits-grid">
-      <div class="dg-benefit-item">
-        <span class="dg-benefit-icon">💬</span>
-        <div>
-          <div class="dg-benefit-title">Pedido Fácil no WhatsApp</div>
-          <div class="dg-benefit-sub">Escolha aqui e confirme direto no chat</div>
-        </div>
-      </div>
-      <div class="dg-benefit-item">
-        <span class="dg-benefit-icon">🩴</span>
-        <div>
-          <div class="dg-benefit-title">Numeração &amp; Tamanho</div>
-          <div class="dg-benefit-sub">Reserve sua medida exata na vitrine</div>
-        </div>
-      </div>
-      <div class="dg-benefit-item">
-        <span class="dg-benefit-icon">🚚</span>
-        <div>
-          <div class="dg-benefit-title">Entrega Combinada</div>
-          <div class="dg-benefit-sub" id="benefit-city-text">Atendimento e entrega rápida</div>
-        </div>
-      </div>
-      <button type="button" class="dg-benefit-item dg-benefit-clickable" onclick="App.openLgpdModal()">
-        <span class="dg-benefit-icon">🛡️</span>
-        <div style="text-align: left;">
-          <div class="dg-benefit-title">LGPD &amp; Criptografia AES-256</div>
-          <div class="dg-benefit-sub">Dados protegidos de ponta a ponta</div>
-        </div>
-      </button>
-    </div>
+    <div id="benefits-grid" class="dg-benefits-grid"></div>
   </section>
 
   <!-- ========================================================================
@@ -330,19 +301,10 @@
   </div>
 
   <!-- ========================================================================
-       MODAL RESTRITO DO ADMINISTRADOR (PROTEGIDO POR SENHA)
+       ÁREA RESTRITA DO ADMINISTRADOR EM TELA CHEIA (SIDEBAR ESQUERDA + WORKSPACE)
        ======================================================================== -->
-  <div id="admin-modal" class="hig-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
-    <div class="hig-sheet hig-sheet-lg">
-      <div class="sheet-grabber" aria-hidden="true"></div>
-      <div class="sheet-header">
-        <h2 class="sheet-title" id="admin-modal-title">🔒 Painel do Administrador</h2>
-        <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" onclick="App.closeModal('admin-modal')">
-          Fechar
-        </button>
-      </div>
-      <div id="admin-modal-body"></div>
-    </div>
+  <div id="admin-modal" class="admin-fullscreen-overlay hidden" role="dialog" aria-modal="true" aria-label="Painel do Administrador">
+    <div id="admin-modal-body" class="admin-fullscreen-root"></div>
   </div>
 
   <!-- ========================================================================
