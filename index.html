@@ -241,124 +241,129 @@
         </button>
       </div>
 
-      <div style="margin-bottom: var(--space-4);">
-        <span class="text-caption1 font-semibold text-secondary" style="display: block; margin-bottom: 6px;">
-          SEUS ITENS ESCOLHIDOS:
-        </span>
-        <div id="checkin-selected-items"></div>
-        <div id="checkin-total-summary" class="checkin-total-box"></div>
-      </div>
-
-      <form onsubmit="App.handlePreCheckinSubmit(event)" novalidate>
-        <div class="form-group">
-          <label class="form-label" for="checkin-name">Seu Nome *</label>
-          <input
-            type="text"
-            id="checkin-name"
-            class="form-input"
-            placeholder="Digite seu nome completo"
-            autocomplete="name"
-            required
-          />
+      <div id="checkin-form-view">
+        <div style="margin-bottom: var(--space-4);">
+          <span class="text-caption1 font-semibold text-secondary" style="display: block; margin-bottom: 6px;">
+            SEUS ITENS ESCOLHIDOS:
+          </span>
+          <div id="checkin-selected-items"></div>
+          <div id="checkin-total-summary" class="checkin-total-box"></div>
         </div>
 
-        <div class="form-group">
-          <label class="form-label" for="checkin-phone">Seu Número de Telefone / WhatsApp *</label>
-          <input
-            type="tel"
-            id="checkin-phone"
-            class="form-input"
-            placeholder="Ex: (11) 99999-9999"
-            autocomplete="tel"
-            required
-          />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="checkin-address">Seu Endereço de Entrega *</label>
-          <textarea
-            id="checkin-address"
-            class="form-textarea"
-            rows="2"
-            placeholder="Rua, número, bairro, cidade / complemento"
-            autocomplete="street-address"
-            required
-          ></textarea>
-        </div>
-
-        <!-- Forma de Pagamento Obrigatória -->
-        <div class="form-group" id="checkin-payment-group">
-          <label class="form-label">Forma de Pagamento *</label>
-          <div class="payment-options-grid" role="radiogroup" aria-label="Forma de Pagamento">
-            <button type="button" class="payment-option-btn" data-payment="Crédito" onclick="App.selectPaymentMethod('Crédito')">
-              <span class="payment-option-icon">💳</span>
-              <span>Crédito</span>
-            </button>
-            <button type="button" class="payment-option-btn" data-payment="Débito" onclick="App.selectPaymentMethod('Débito')">
-              <span class="payment-option-icon">💳</span>
-              <span>Débito</span>
-            </button>
-            <button type="button" class="payment-option-btn" data-payment="Dinheiro" onclick="App.selectPaymentMethod('Dinheiro')">
-              <span class="payment-option-icon">💵</span>
-              <span>Dinheiro</span>
-            </button>
-            <button type="button" class="payment-option-btn" data-payment="Pix" onclick="App.selectPaymentMethod('Pix')">
-              <span class="payment-option-icon">💠</span>
-              <span>Pix</span>
-            </button>
+        <form onsubmit="App.handlePreCheckinSubmit(event)" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="checkin-name">Seu Nome *</label>
+            <input
+              type="text"
+              id="checkin-name"
+              class="form-input"
+              placeholder="Digite seu nome completo"
+              autocomplete="name"
+              required
+            />
           </div>
-          <input type="hidden" id="checkin-payment-method" value="" />
-        </div>
 
-        <!-- Opção de Troco (obrigatória quando Dinheiro estiver selecionado) -->
-        <div id="checkin-cash-change-box" class="cash-change-box hidden">
-          <div class="form-group" style="margin-bottom: 10px;">
-            <label class="form-label">Precisa de troco? *</label>
-            <div class="change-choice-row" role="radiogroup" aria-label="Precisa de troco?">
-              <button type="button" class="change-choice-btn" data-change="sim" onclick="App.selectCashChangeNeed('sim')">
-                ✅ Sim, preciso de troco
+          <div class="form-group">
+            <label class="form-label" for="checkin-phone">Seu Número de Telefone / WhatsApp *</label>
+            <input
+              type="tel"
+              id="checkin-phone"
+              class="form-input"
+              placeholder="Ex: (11) 99999-9999"
+              autocomplete="tel"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="checkin-address">Seu Endereço de Entrega *</label>
+            <textarea
+              id="checkin-address"
+              class="form-textarea"
+              rows="2"
+              placeholder="Rua, número, bairro, cidade / complemento"
+              autocomplete="street-address"
+              required
+            ></textarea>
+          </div>
+
+          <!-- Forma de Pagamento Obrigatória -->
+          <div class="form-group" id="checkin-payment-group">
+            <label class="form-label">Forma de Pagamento *</label>
+            <div class="payment-options-grid" role="radiogroup" aria-label="Forma de Pagamento">
+              <button type="button" class="payment-option-btn" data-payment="Crédito" onclick="App.selectPaymentMethod('Crédito')">
+                <span class="payment-option-icon">💳</span>
+                <span>Crédito</span>
               </button>
-              <button type="button" class="change-choice-btn" data-change="nao" onclick="App.selectCashChangeNeed('nao')">
-                ❌ Não preciso
+              <button type="button" class="payment-option-btn" data-payment="Débito" onclick="App.selectPaymentMethod('Débito')">
+                <span class="payment-option-icon">💳</span>
+                <span>Débito</span>
+              </button>
+              <button type="button" class="payment-option-btn" data-payment="Dinheiro" onclick="App.selectPaymentMethod('Dinheiro')">
+                <span class="payment-option-icon">💵</span>
+                <span>Dinheiro</span>
+              </button>
+              <button type="button" class="payment-option-btn" data-payment="Pix" onclick="App.selectPaymentMethod('Pix')">
+                <span class="payment-option-icon">💠</span>
+                <span>Pix</span>
               </button>
             </div>
-            <input type="hidden" id="checkin-needs-change" value="" />
+            <input type="hidden" id="checkin-payment-method" value="" />
           </div>
 
-          <div id="checkin-change-amount-wrap" class="form-group hidden" style="margin-bottom: 0;">
-            <label class="form-label" for="checkin-change-amount">Troco para quanto? (R$) *</label>
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              id="checkin-change-amount"
-              class="form-input"
-              placeholder="Ex: 100.00"
-              oninput="App.updateCashChangePreview()"
-            />
-            <div id="checkin-change-preview" class="text-caption1" style="margin-top: 6px;"></div>
+          <!-- Opção de Troco (obrigatória quando Dinheiro estiver selecionado) -->
+          <div id="checkin-cash-change-box" class="cash-change-box hidden">
+            <div class="form-group" style="margin-bottom: 10px;">
+              <label class="form-label">Precisa de troco? *</label>
+              <div class="change-choice-row" role="radiogroup" aria-label="Precisa de troco?">
+                <button type="button" class="change-choice-btn" data-change="sim" onclick="App.selectCashChangeNeed('sim')">
+                  ✅ Sim, preciso de troco
+                </button>
+                <button type="button" class="change-choice-btn" data-change="nao" onclick="App.selectCashChangeNeed('nao')">
+                  ❌ Não preciso
+                </button>
+              </div>
+              <input type="hidden" id="checkin-needs-change" value="" />
+            </div>
+
+            <div id="checkin-change-amount-wrap" class="form-group hidden" style="margin-bottom: 0;">
+              <label class="form-label" for="checkin-change-amount">Troco para quanto? (R$) *</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                id="checkin-change-amount"
+                class="form-input"
+                placeholder="Ex: 100.00"
+                oninput="App.updateCashChangePreview()"
+              />
+              <div id="checkin-change-preview" class="text-caption1" style="margin-top: 6px;"></div>
+            </div>
           </div>
-        </div>
 
-        <div class="p-3 bg-secondary rounded-lg" style="margin-bottom: var(--space-4); border: 1px solid var(--separator);">
-          <label class="flex items-start gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              id="checkin-lgpd-consent"
-              checked
-              required
-              style="width: 18px; height: 18px; margin-top: 2px; accent-color: var(--brand-accent); -webkit-appearance: checkbox; appearance: auto;"
-            />
-            <span class="text-caption1 text-secondary" style="line-height: 1.4;">
-              <strong>Proteção LGPD &amp; Criptografia AES-256-GCM:</strong> Autorizo o envio dos dados acima exclusivamente para confirmar meu pedido via WhatsApp com o vendedor (Lei nº 13.709/2018).
-            </span>
-          </label>
-        </div>
+          <div class="p-3 bg-secondary rounded-lg" style="margin-bottom: var(--space-4); border: 1px solid var(--separator);">
+            <label class="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                id="checkin-lgpd-consent"
+                checked
+                required
+                style="width: 18px; height: 18px; margin-top: 2px; accent-color: var(--brand-accent); -webkit-appearance: checkbox; appearance: auto;"
+              />
+              <span class="text-caption1 text-secondary" style="line-height: 1.4;">
+                <strong>Proteção LGPD &amp; Criptografia AES-256-GCM:</strong> Autorizo o envio dos dados acima exclusivamente para confirmar meu pedido via WhatsApp com o vendedor (Lei nº 13.709/2018).
+              </span>
+            </label>
+          </div>
 
-        <button type="submit" class="hig-btn hig-btn-whatsapp w-full">
-          <span>💬 Enviar Pedido para o WhatsApp Agora</span>
-        </button>
-      </form>
+          <button type="submit" id="checkin-submit-btn" class="hig-btn hig-btn-whatsapp w-full">
+            <span>💬 Enviar Pedido para o WhatsApp Agora</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Tela de Confirmação & Redirecionamento Garantido para WhatsApp (Mobile + Desktop) -->
+      <div id="checkin-success-view" class="checkin-success-view hidden"></div>
     </div>
   </div>
 

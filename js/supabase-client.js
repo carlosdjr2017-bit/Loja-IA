@@ -18,6 +18,13 @@ const SupabaseService = (() => {
   const LOCAL_LGPD_LOGS_KEY = 'hig_lgpd_audit_logs_enc';
   const LOCAL_METRICS_KEY = 'hig_store_metrics_enc';
 
+  function safeUUID() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
   let supabaseClient = null;
   let currentConfig = { url: '', anonKey: '' };
   let firebaseConfig = {
@@ -674,7 +681,7 @@ const SupabaseService = (() => {
       : [];
 
     const normalizedProduct = {
-      id: productData.id || crypto.randomUUID(),
+      id: productData.id || safeUUID(),
       name: window.CryptoEngine.sanitizeInput(productData.name),
       category: window.CryptoEngine.sanitizeInput(productData.category || 'chinelos') || 'chinelos',
       description: window.CryptoEngine.sanitizeInput(productData.description || ''),
@@ -733,7 +740,7 @@ const SupabaseService = (() => {
 
   async function recordLgpdConsent(consentHash, purpose = 'pre_checkin_whatsapp') {
     const entry = {
-      id: crypto.randomUUID(),
+      id: safeUUID(),
       consent_hash: consentHash,
       purpose,
       policy_version: '1.0.0',

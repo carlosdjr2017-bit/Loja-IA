@@ -17,6 +17,77 @@ const App = (() => {
   const ADMIN_PIN_HASH_KEY = 'hig_admin_pin_sha256';
   const LGPD_CONSENT_STATE_KEY = 'hig_lgpd_banner_accepted';
   const SAVED_CHECKIN_USER_KEY = 'hig_encrypted_checkin_profile';
+  const BAG_STORAGE_KEY = 'hig_shopping_bag_v1';
+
+  let isSubmittingOrder = false;
+  let lastOrderMessageText = '';
+  let lastOrderWhatsappUrl = '';
+
+  function normalizeWhatsappPhone(raw) {
+    const digits = String(raw || '').replace(/\D/g, '');
+    if (!digits) return '';
+    // Se tiver 10 ou 11 dígitos (DDD + número brasileiro sem código do país), adiciona 55 automaticamente
+    if (digits.length === 10 || digits.length === 11) {
+      return `55${digits}`;
+    }
+    return digits;
+  }
+
+  function isMobileDevice() {
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '');
+  }
+
+  function withTimeout(promise, ms = 2500) {
+    return Promise.race([
+      Promise.resolve(promise).catch(() => null),
+      new Promise(resolve => setTimeout(() => resolve(null), ms))
+    ]);
+  }
+
+  function saveBagToStorage() {
+    try {
+      const compact = (state.bag || []).map(item => ({
+        productId: item.product && item.product.id,
+        size: item.size || 'Único',
+        color: item.color && item.color.name ? { name: item.color.name, hex: item.color.hex || '#1C1C1E' } : null,
+        qty: Math.max(1, Math.floor(Number(item.qty) || 1))
+      })).filter(i => i.productId);
+      localStorage.setItem(BAG_STORAGE_KEY, JSON.stringify(compact));
+    } catch {
+      // Modo privado restrito: mantém em memória sem quebrar o fluxo
+    }
+  }
+
+  function loadBagFromStorage() {
+    try {
+      const raw = localStorage.getItem(BAG_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+
+      const restored = [];
+      parsed.forEach(entry => {
+        const product = state.products.find(p => p.id === entry.productId && p.active !== false);
+        if (!product) return;
+        const hasStock = typeof product.stock === 'number' && !isNaN(product.stock);
+        const maxStock = hasStock ? Math.max(0, Math.floor(product.stock)) : Infinity;
+        if (hasStock && maxStock <= 0) return;
+
+        const safeQty = Math.min(Math.max(1, Math.floor(Number(entry.qty) || 1)), maxStock);
+        restored.push({
+          product,
+          size: entry.size || (product.sizes && product.sizes[0]) || 'Único',
+          color: entry.color && entry.color.name ? entry.color : null,
+          qty: safeQty
+        });
+      });
+
+      state.bag = restored;
+      saveBagToStorage();
+    } catch {
+      // Ignora erro de JSON/storage
+    }
+  }
 
   let state = {
     settings: {
@@ -150,7 +221,7 @@ const App = (() => {
 
     grid.className = `dg-benefits-grid card-style-${cardStyle} icon-shape-${iconShape} icon-border-${iconBorder} icon-size-${iconSize}`;
 
-    const cleanPhone = (s.whatsapp_number || '').replace(/\D/g, '');
+    const cleanPhone = normalizeWhatsappPhone(s.whatsapp_number);
     const waUrl = cleanPhone
       ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Olá! Estou visitando a vitrine da ${s.store_name} e gostaria de tirar uma dúvida.`)}`
       : '';
@@ -219,6 +290,7 @@ const App = (() => {
     await window.SupabaseService.init();
     state.settings = await window.SupabaseService.getSettings();
     state.products = await window.SupabaseService.getProducts();
+    loadBagFromStorage();
 
     const firstCat = getCategories()[0];
     if (firstCat && Array.isArray(firstCat.defaultSizes)) {
@@ -668,7 +740,7 @@ const App = (() => {
     }
 
     // Botão rápido de dúvida no WhatsApp na barra do comprador e no rodapé
-    const cleanPhone = (s.whatsapp_number || '').replace(/\D/g, '');
+    const cleanPhone = normalizeWhatsappPhone(s.whatsapp_number);
     const directWaUrl = cleanPhone
       ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Olá! Estou visitando a vitrine da ${s.store_name} e gostaria de tirar uma dúvida.`)}`
       : '';
@@ -1251,6 +1323,7 @@ const App = (() => {
       }
     }
 
+    saveBagToStorage();
     renderBagBar();
 
     if (openCheckinImmediately) {
@@ -1261,8 +1334,37 @@ const App = (() => {
     }
   }
 
+  function adjustBagItemQty(index, delta) {
+    const item = state.bag[index];
+    if (!item) return;
+
+    if (delta < 0) {
+      if (item.qty <= 1) {
+        removeFromBag(index);
+        return;
+      }
+      item.qty -= 1;
+    } else {
+      const hasStockField = typeof item.product.stock === 'number' && !isNaN(item.product.stock);
+      const maxStock = hasStockField ? Math.max(0, Math.floor(item.product.stock)) : Infinity;
+      const totalInBag = state.bag
+        .filter(i => i.product.id === item.product.id)
+        .reduce((acc, i) => acc + i.qty, 0);
+      if (totalInBag >= maxStock) {
+        showToast(`Limite de estoque atingido (${maxStock} disponíveis).`);
+        return;
+      }
+      item.qty += 1;
+    }
+
+    saveBagToStorage();
+    renderBagBar();
+    renderPreCheckinItems();
+  }
+
   function removeFromBag(index) {
     state.bag.splice(index, 1);
+    saveBagToStorage();
     renderBagBar();
     renderPreCheckinItems();
     if (state.bag.length === 0) {
@@ -1463,14 +1565,35 @@ const App = (() => {
       return;
     }
 
+    const formView = document.getElementById('checkin-form-view');
+    const successView = document.getElementById('checkin-success-view');
+    const submitBtn = document.getElementById('checkin-submit-btn');
+    if (formView) formView.classList.remove('hidden');
+    if (successView) {
+      successView.classList.add('hidden');
+      successView.innerHTML = '';
+    }
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<span>💬 Enviar Pedido para o WhatsApp Agora</span>';
+    }
+
+    isSubmittingOrder = false;
     resetPreCheckinPaymentUI();
     renderPreCheckinItems();
 
-    const savedProfile = await window.CryptoEngine.getSecureStorage(SAVED_CHECKIN_USER_KEY, null);
-    if (savedProfile) {
-      document.getElementById('checkin-name').value = savedProfile.name || '';
-      document.getElementById('checkin-phone').value = savedProfile.phone || '';
-      document.getElementById('checkin-address').value = savedProfile.address || '';
+    try {
+      const savedProfile = await window.CryptoEngine.getSecureStorage(SAVED_CHECKIN_USER_KEY, null);
+      if (savedProfile) {
+        const nameEl = document.getElementById('checkin-name');
+        const phoneEl = document.getElementById('checkin-phone');
+        const addrEl = document.getElementById('checkin-address');
+        if (nameEl) nameEl.value = savedProfile.name || '';
+        if (phoneEl) phoneEl.value = savedProfile.phone || '';
+        if (addrEl) addrEl.value = savedProfile.address || '';
+      }
+    } catch {
+      // Modo privado / storage indisponível: usuário preenche normalmente
     }
 
     openModal('pre-checkin-modal');
@@ -1491,14 +1614,19 @@ const App = (() => {
         : '';
 
       return `
-        <div class="flex items-center justify-between p-3 bg-secondary rounded-lg" style="margin-bottom: 8px;">
-          <div>
-            <div class="text-subhead font-semibold">${escapeHtml(item.product.name)} ${item.qty > 1 ? `(x${item.qty})` : ''}</div>
+        <div class="flex items-center justify-between gap-2 p-3 bg-secondary rounded-lg" style="margin-bottom: 8px;">
+          <div style="min-width: 0; flex: 1;">
+            <div class="text-subhead font-semibold">${escapeHtml(item.product.name)}</div>
             <div class="text-caption1 text-secondary">${sizeLabel}: <strong>${escapeHtml(item.size)}</strong>${colorHtml}${priceStr}</div>
           </div>
-          <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.removeFromBag(${idx})" aria-label="Remover item">
-            ✕
-          </button>
+          <div class="bag-item-qty-controls">
+            <button type="button" class="bag-qty-btn" onclick="App.adjustBagItemQty(${idx}, -1)" aria-label="Diminuir quantidade">−</button>
+            <span class="text-footnote font-bold" style="min-width: 18px; text-align: center;">${item.qty}</span>
+            <button type="button" class="bag-qty-btn" onclick="App.adjustBagItemQty(${idx}, 1)" aria-label="Aumentar quantidade">+</button>
+            <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" style="margin-left: 4px;" onclick="App.removeFromBag(${idx})" aria-label="Remover item">
+              ✕
+            </button>
+          </div>
         </div>
       `;
     }).join('');
@@ -1520,6 +1648,12 @@ const App = (() => {
 
   async function handlePreCheckinSubmit(event) {
     event.preventDefault();
+    if (isSubmittingOrder) return;
+
+    if (state.bag.length === 0) {
+      showToast('Seu carrinho está vazio. Selecione um produto primeiro.');
+      return;
+    }
 
     const name = window.CryptoEngine.sanitizeInput(document.getElementById('checkin-name').value);
     const phone = window.CryptoEngine.sanitizeInput(document.getElementById('checkin-phone').value);
@@ -1581,15 +1715,34 @@ const App = (() => {
       return;
     }
 
-    const protocol = await window.CryptoEngine.generateOrderProtocol({
-      itemsCount: state.bag.length,
-      timestamp: Date.now()
-    });
+    isSubmittingOrder = true;
+    const submitBtn = document.getElementById('checkin-submit-btn');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span>⏳ Preparando seu pedido...</span>';
+    }
 
-    await window.SupabaseService.recordLgpdConsent(protocol.fullHash, 'pre_checkin_whatsapp');
-    await window.CryptoEngine.setSecureStorage(SAVED_CHECKIN_USER_KEY, { name, phone, address });
+    // 1. Gera protocolo criptográfico com fallback seguro (nunca trava ou falha no celular)
+    let protocol = {
+      shortCode: Date.now().toString(16).toUpperCase().slice(-8),
+      fullHash: `fallback-${Date.now()}`
+    };
+    try {
+      const generated = await withTimeout(
+        window.CryptoEngine.generateOrderProtocol({
+          itemsCount: state.bag.length,
+          timestamp: Date.now()
+        }),
+        1500
+      );
+      if (generated && generated.shortCode) protocol = generated;
+    } catch (err) {
+      console.warn('[Checkout] Fallback de protocolo usado:', err);
+    }
 
-    const itemsLines = state.bag.map((item, i) => {
+    // 2. Monta a mensagem completa do pedido antes de qualquer rede
+    const orderedBagSnapshot = [...state.bag];
+    const itemsLines = orderedBagSnapshot.map((item, i) => {
       const catMeta = getCategoryMeta(item.product.category);
       const catType = catMeta.sizeLabel || 'Tamanho';
       const colorPart = item.color && item.color.name
@@ -1609,7 +1762,7 @@ const App = (() => {
       paymentLines.push(cashChangeLine);
     }
 
-    const messageLines = [
+    const fullMessageText = [
       greeting,
       ``,
       `🛍️ *ITENS ESCOLHIDOS:*`,
@@ -1625,31 +1778,112 @@ const App = (() => {
       `• *Endereço:* ${address}`,
       ``,
       `🔒 _Protocolo Criptográfico LGPD: #${protocol.shortCode}_`
-    ];
+    ].join('\n');
 
-    const encodedMessage = encodeURIComponent(messageLines.join('\n'));
-    const cleanTargetPhone = (state.settings.whatsapp_number || '').replace(/\D/g, '');
+    const encodedMessage = encodeURIComponent(fullMessageText);
+    const cleanTargetPhone = normalizeWhatsappPhone(state.settings.whatsapp_number);
 
     const whatsappUrl = cleanTargetPhone
       ? `https://wa.me/${cleanTargetPhone}?text=${encodedMessage}`
       : `https://api.whatsapp.com/send?text=${encodedMessage}`;
 
-    // Dá baixa automática no estoque e registra nas métricas (Top 10 Pedidos WhatsApp)
-    const orderedBagSnapshot = [...state.bag];
+    lastOrderMessageText = fullMessageText;
+    lastOrderWhatsappUrl = whatsappUrl;
+
+    // 3. Registra consentimento LGPD, perfil local, baixa de estoque e métricas (em paralelo com timeout de 2.5s)
     try {
-      state.products = await window.SupabaseService.decrementStockBatch(orderedBagSnapshot);
-      await window.SupabaseService.recordOrderMetrics(orderedBagSnapshot);
+      const results = await withTimeout(
+        Promise.allSettled([
+          window.SupabaseService.recordLgpdConsent(protocol.fullHash, 'pre_checkin_whatsapp'),
+          window.CryptoEngine.setSecureStorage(SAVED_CHECKIN_USER_KEY, { name, phone, address }),
+          window.SupabaseService.decrementStockBatch(orderedBagSnapshot),
+          window.SupabaseService.recordOrderMetrics(orderedBagSnapshot)
+        ]),
+        2500
+      );
+
+      if (Array.isArray(results) && results[2] && results[2].status === 'fulfilled' && Array.isArray(results[2].value)) {
+        state.products = results[2].value;
+      }
     } catch (err) {
-      console.warn('[Checkout] Aviso ao atualizar estoque/métricas:', err);
+      console.warn('[Checkout] Aviso ao sincronizar estoque/métricas:', err);
     }
 
-    closeModal('pre-checkin-modal');
+    // 4. Atualiza carrinho/vitrine e mostra tela de confirmação com botão direto para o WhatsApp
     resetPreCheckinPaymentUI();
     state.bag = [];
+    saveBagToStorage();
     renderBagBar();
     renderCatalog();
 
-    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+    const mobile = isMobileDevice();
+    const formView = document.getElementById('checkin-form-view');
+    const successView = document.getElementById('checkin-success-view');
+    if (formView) formView.classList.add('hidden');
+    if (successView) {
+      successView.innerHTML = `
+        <div class="checkin-success-icon" aria-hidden="true">✅</div>
+        <div>
+          <h3 class="text-title3" style="margin-bottom: 4px;">Pedido Pronto para o WhatsApp!</h3>
+          <p class="text-subhead text-secondary">
+            Total: <strong>${escapeHtml(totals.totalLabel)}</strong> • Pagamento: <strong>${escapeHtml(paymentMethod)}</strong>
+          </p>
+          <p class="text-caption1 text-tertiary" style="margin-top: 4px;">
+            Protocolo LGPD: #${escapeHtml(protocol.shortCode)}
+          </p>
+        </div>
+
+        <a
+          id="direct-whatsapp-launch-link"
+          href="${escapeHtml(whatsappUrl)}"
+          target="${mobile ? '_self' : '_blank'}"
+          rel="noopener noreferrer"
+          class="hig-btn hig-btn-whatsapp w-full"
+          style="text-decoration: none;"
+        >
+          <span>💬 Abrir WhatsApp e Enviar Pedido →</span>
+        </a>
+
+        <button type="button" class="hig-btn hig-btn-secondary w-full" onclick="App.copyLastOrderMessage()">
+          📋 Copiar Mensagem do Pedido
+        </button>
+
+        <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" onclick="App.closeModal('pre-checkin-modal')">
+          Voltar para a Vitrine
+        </button>
+      `;
+      successView.classList.remove('hidden');
+    }
+
+    isSubmittingOrder = false;
+
+    // 5. Redireciona automaticamente: no celular usa location.href (nunca bloqueado por popup blocker!); no PC abre nova aba
+    if (mobile) {
+      window.location.href = whatsappUrl;
+    } else {
+      const opened = window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+      if (!opened) {
+        showToast('Clique no botão verde "Abrir WhatsApp" para concluir o envio.');
+      }
+    }
+  }
+
+  async function copyLastOrderMessage() {
+    if (!lastOrderMessageText) return;
+    try {
+      await navigator.clipboard.writeText(lastOrderMessageText);
+      showToast('Mensagem do pedido copiada! Agora basta colar no WhatsApp.');
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = lastOrderMessageText;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Mensagem do pedido copiada! Agora basta colar no WhatsApp.');
+    }
   }
 
   /**
@@ -4427,7 +4661,7 @@ service cloud.firestore {
     const rawNum = document.getElementById('wa-number')
       ? document.getElementById('wa-number').value.trim()
       : state.settings.whatsapp_number;
-    const cleanPhone = (rawNum || '').replace(/\D/g, '');
+    const cleanPhone = normalizeWhatsappPhone(rawNum);
     if (!cleanPhone) {
       showToast('Digite seu número de WhatsApp com DDD primeiro para testar.');
       return;
@@ -5165,12 +5399,14 @@ service cloud.firestore {
     handleDetailTouchEnd,
     addToBagFromModal,
     addToBag,
+    adjustBagItemQty,
     removeFromBag,
     openPreCheckinModal,
     selectPaymentMethod,
     selectCashChangeNeed,
     updateCashChangePreview,
     handlePreCheckinSubmit,
+    copyLastOrderMessage,
     openAdminModal,
     toggleAdminPasswordVisibility,
     renderAdminResetScreen,

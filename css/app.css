@@ -3256,3 +3256,55 @@ h1, h2, h3, h4, .brand-name, .hero-title, .dg-section-title, .sheet-title {
   color: var(--brand-accent);
   box-shadow: 0 0 0 2px rgba(var(--brand-accent-rgb), 0.2);
 }
+
+.checkin-success-view {
+  text-align: center;
+  padding: 12px 4px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.checkin-success-view.hidden,
+#checkin-form-view.hidden {
+  display: none !important;
+}
+
+.checkin-success-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(37, 211, 102, 0.14);
+  color: #1DA851;
+  font-size: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bag-item-qty-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bag-qty-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--separator);
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bag-qty-btn:hover {
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
+}
