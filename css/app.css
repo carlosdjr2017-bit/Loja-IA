@@ -3398,10 +3398,612 @@ h1, h2, h3, h4, .brand-name, .hero-title, .dg-section-title, .sheet-title {
 
 .admin-stock-color-item {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--separator);
+}
+
+.admin-color-card-header {
+  width: 100%;
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 6px 10px;
+  gap: 8px;
+}
+
+.admin-color-sizes-grid {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--separator);
+}
+
+.admin-color-size-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 8px;
   border-radius: 10px;
   background: var(--bg-tertiary);
+  border: 1px solid var(--separator);
+}
+
+.admin-stock-color-item .admin-color-size-cell {
+  background: var(--bg-secondary);
+}
+
+.admin-color-size-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--label-primary);
+  min-width: 24px;
+  text-align: center;
+}
+
+.admin-color-size-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--separator);
+  background: var(--bg-secondary);
+  color: var(--label-primary);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.admin-color-size-btn:hover {
+  border-color: var(--brand-accent);
+  color: var(--brand-accent);
+}
+
+.admin-color-size-input {
+  width: 44px;
+  height: 24px;
+  text-align: center;
+  border-radius: 6px;
+  border: 1px solid var(--separator);
+  background: var(--bg-secondary);
+  color: var(--label-primary);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 2px;
+}
+
+.admin-color-size-input:focus {
+  outline: none;
+  border-color: var(--brand-accent);
+}
+
+.size-chip.out-of-stock {
+  opacity: 0.42;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.size-qty-sub {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.85;
+  margin-left: 3px;
+}
+
+.size-chip.selected .size-qty-sub {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* ============================================================================
+   OTIMIZAÇÃO COMPLETA DE DIMENSÕES E PROPORÇÕES PARA NAVEGADORES MOBILE
+   ============================================================================ */
+html {
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+}
+
+img,
+video {
+  max-width: 100%;
+}
+
+@media (max-width: 779px) {
+  .product-detail-sheet {
+    width: 100%;
+    max-width: 100%;
+    max-height: 93dvh;
+    border-radius: 22px 22px 0 0;
+  }
+
+  .pd-gallery-col {
+    padding: 12px 12px 10px;
+    gap: 8px;
+  }
+
+  .pd-carousel-stage {
+    aspect-ratio: 1 / 1;
+    max-height: 330px;
+    border-radius: 14px;
+  }
+
+  .pd-nav-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 20px;
+  }
+
+  .pd-nav-prev { left: 8px; }
+  .pd-nav-next { right: 8px; }
+
+  .pd-thumb-btn {
+    flex: 0 0 52px;
+    width: 52px;
+    height: 52px;
+    border-radius: 10px;
+  }
+
+  .pd-info-col {
+    padding: 16px 16px calc(22px + env(safe-area-inset-bottom));
+    gap: 11px;
+  }
+
+  .pd-title {
+    font-size: 19px;
+    padding-right: 28px;
+  }
+
+  .pd-price {
+    font-size: 22px;
+  }
+
+  .pd-desc {
+    font-size: 13px;
+  }
+
+  .pd-actions .hig-btn {
+    min-height: 44px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 639px) {
+  /* Evita zoom automático do iOS Safari ao tocar em campos de texto */
+  .form-input,
+  .form-select,
+  .form-textarea,
+  .dg-search-box input {
+    font-size: 16px;
+  }
+
+  /* 1. Faixa promocional superior compacta */
+  .announcement-bar {
+    font-size: 10.5px;
+    padding: 6px 10px;
+    line-height: 1.3;
+    letter-spacing: 0.03em;
+  }
+
+  /* 2. Cabeçalho mobile proporcional e sem aperto */
+  .dg-header-main {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .dg-header.is-minimized .dg-header-main {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .brand-identity {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .brand-logo-badge {
+    width: 34px;
+    height: 34px;
+    font-size: 17px;
+    border-radius: 9px;
+  }
+
+  .brand-titles {
+    min-width: 0;
+  }
+
+  .brand-name {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 175px;
+  }
+
+  .brand-subtitle {
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 175px;
+  }
+
+  .navbar-actions {
+    gap: 5px;
+  }
+
+  .dg-icon-action {
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .dg-search-box input {
+    min-height: 38px;
+    padding: 8px 42px 8px 14px;
+  }
+
+  .dg-search-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+    right: 5px;
+  }
+
+  .dg-dept-list {
+    padding: 0 10px;
+    gap: 2px;
+  }
+
+  .dg-dept-link {
+    padding: 10px 10px;
+    font-size: 11.5px;
+  }
+
+  /* 3. Banner principal proporcional ao celular */
+  .dg-hero-banner {
+    padding: 28px 14px;
+  }
+
+  .dg-hero-side-slot {
+    width: 48%;
+    opacity: 0.36;
+  }
+
+  .hero-badge-pill {
+    font-size: 10px;
+    padding: 4px 10px;
+    margin-bottom: 10px;
+  }
+
+  .hero-title {
+    font-size: clamp(20px, 5.6vw, 26px);
+    line-height: 1.18;
+    margin-bottom: 8px;
+  }
+
+  .hero-description {
+    font-size: 13px;
+    line-height: 1.45;
+    margin-bottom: 14px;
+  }
+
+  .dg-hero-cta-row {
+    gap: 8px;
+  }
+
+  .dg-cta-hero {
+    font-size: 12px !important;
+    padding: 10px 18px !important;
+    min-height: 40px;
+  }
+
+  .info-chip {
+    font-size: 11px;
+    padding: 5px 10px;
+  }
+
+  /* 4. Faixa de benefícios em grade 2x2 compacta (não ocupa meia tela) */
+  .dg-benefits-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px 10px;
+  }
+
+  .dg-benefits-grid.icon-size-sm { --ben-icon-size: 28px; }
+  .dg-benefits-grid.icon-size-md { --ben-icon-size: 34px; }
+  .dg-benefits-grid.icon-size-lg { --ben-icon-size: 40px; }
+
+  .dg-benefit-item {
+    padding: 8px 9px;
+    gap: 8px;
+    border-radius: 12px;
+  }
+
+  .dg-benefit-title {
+    font-size: 11.5px;
+    line-height: 1.2;
+  }
+
+  .dg-benefit-sub {
+    font-size: 10px;
+    line-height: 1.25;
+  }
+
+  /* 5. Departamentos e títulos de seção */
+  .main-container {
+    padding: 16px 10px 92px;
+  }
+
+  .dg-section-heading {
+    margin-bottom: 12px;
+  }
+
+  .dg-accent-bar {
+    width: 4px;
+    height: 18px;
+  }
+
+  .dg-section-title {
+    font-size: 15px;
+  }
+
+  .dg-shelf-count {
+    font-size: 11.5px;
+  }
+
+  .dg-circles-section {
+    margin-bottom: 20px;
+  }
+
+  .dg-circles-grid {
+    gap: 12px;
+    padding: 4px 2px 8px;
+  }
+
+  .dg-circles-grid.size-sm { --dept-size: 54px; --dept-height: 54px; }
+  .dg-circles-grid.size-md { --dept-size: 66px; --dept-height: 66px; }
+  .dg-circles-grid.size-lg { --dept-size: 82px; --dept-height: 82px; }
+
+  .dg-circle-card {
+    gap: 6px;
+    width: calc(var(--dept-size) + 10px);
+  }
+
+  .dg-circle-label {
+    font-size: 10.5px;
+  }
+
+  /* 6. Prateleira e cards de produto perfeitamente dimensionados em 2 colunas */
+  .products-grid,
+  .products-grid.cols-2,
+  .products-grid.cols-3,
+  .products-grid.cols-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .product-card {
+    padding: 7px;
+    border-radius: 16px;
+  }
+
+  .product-media {
+    border-radius: 11px;
+  }
+
+  .product-category-pill {
+    top: 6px;
+    left: 6px;
+    padding: 2px 6px;
+    font-size: 9px;
+    max-width: calc(100% - 58px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .product-photos-badge {
+    top: 6px;
+    right: 6px;
+    padding: 2px 6px;
+    font-size: 9px;
+  }
+
+  .product-body {
+    padding: 8px 3px 4px;
+  }
+
+  .product-title {
+    font-size: 13px;
+    line-height: 1.25;
+    margin-bottom: 4px;
+  }
+
+  .product-stock-pill {
+    font-size: 10px;
+    padding: 3px 7px;
+    margin-bottom: 5px;
+  }
+
+  .product-desc {
+    font-size: 11px;
+    line-height: 1.35;
+    margin-bottom: 6px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .product-price-block {
+    margin-bottom: 7px;
+  }
+
+  .product-price-tag {
+    font-size: 16px;
+  }
+
+  .product-price-note {
+    font-size: 10px;
+  }
+
+  .card-colors-row {
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+
+  .card-color-btn {
+    padding: 2px 6px 2px 4px;
+    font-size: 10px;
+    gap: 4px;
+  }
+
+  .color-qty-tag {
+    font-size: 9.5px;
+    padding: 1px 4px;
+  }
+
+  .sizes-label {
+    font-size: 10px;
+    margin-bottom: 4px;
+  }
+
+  .sizes-selector {
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+
+  .size-chip {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+
+  .product-actions {
+    gap: 5px;
+  }
+
+  .product-actions .hig-btn-sm {
+    min-height: 34px;
+    padding: 6px 8px;
+    font-size: 11px;
+    width: 100%;
+  }
+
+  /* 7. Barra flutuante da sacola, modais e rodapé com safe-area mobile */
+  .floating-bag-bar {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: calc(100% - 20px);
+    border-radius: 18px;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .floating-bag-bar .hig-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+
+  .hig-sheet {
+    padding: 16px 14px calc(22px + env(safe-area-inset-bottom));
+    border-radius: 22px 22px 0 0;
+    max-height: 93dvh;
+  }
+
+  .sheet-title {
+    font-size: 17px;
+  }
+
+  .checkin-total-box {
+    padding: 10px 12px;
+  }
+
+  .checkin-total-value {
+    font-size: 18px;
+  }
+
+  .dg-footer {
+    margin-top: 24px;
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+
+  .dg-footer-inner {
+    padding: 28px 14px 20px;
+    gap: 22px;
+    grid-template-columns: 1fr;
+  }
+
+  .dg-footer-bottom {
+    padding: 14px;
+    font-size: 11px;
+  }
+
+  /* 8. Painel do Administrador otimizado para telas de celular */
+  .admin-topbar {
+    padding: 10px 12px;
+  }
+
+  .admin-topbar-title {
+    font-size: 16px;
+  }
+
+  .admin-canvas {
+    padding: 14px 10px calc(54px + env(safe-area-inset-bottom));
+  }
+
+  .admin-card {
+    padding: 14px 12px;
+    border-radius: 16px;
+  }
+
+  .admin-color-palette-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .admin-palette-btn {
+    padding: 6px 7px;
+    font-size: 11px;
+  }
+
+  .admin-color-qty-row {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .stock-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+@media (max-width: 374px) {
+  .brand-name {
+    font-size: 13.5px;
+    max-width: 132px;
+  }
+
+  .brand-subtitle {
+    display: none;
+  }
+
+  .products-grid,
+  .products-grid.cols-2,
+  .products-grid.cols-3,
+  .products-grid.cols-4 {
+    gap: 8px;
+  }
+
+  .change-choice-row {
+    grid-template-columns: 1fr;
+  }
 }

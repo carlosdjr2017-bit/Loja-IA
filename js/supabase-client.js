@@ -670,7 +670,24 @@ const SupabaseService = (() => {
               const cleanHex = String(c.hex || '#1C1C1E').trim().slice(0, 32);
               if (!cleanName) return null;
               const entry = { name: cleanName, hex: cleanHex };
-              if (c.stock !== undefined && c.stock !== null && c.stock !== '' && !isNaN(Number(c.stock))) {
+
+              if (c.sizeStocks && typeof c.sizeStocks === 'object' && !Array.isArray(c.sizeStocks)) {
+                const cleanSizeStocks = {};
+                let sumBySize = 0;
+                Object.keys(c.sizeStocks).forEach(szKey => {
+                  const cleanKey = window.CryptoEngine.sanitizeInput(szKey).trim();
+                  if (!cleanKey) return;
+                  const q = Math.max(0, Math.floor(Number(c.sizeStocks[szKey]) || 0));
+                  cleanSizeStocks[cleanKey] = q;
+                  sumBySize += q;
+                });
+                if (Object.keys(cleanSizeStocks).length > 0) {
+                  entry.sizeStocks = cleanSizeStocks;
+                  entry.stock = sumBySize;
+                }
+              }
+
+              if (entry.stock === undefined && c.stock !== undefined && c.stock !== null && c.stock !== '' && !isNaN(Number(c.stock))) {
                 entry.stock = Math.max(0, Math.floor(Number(c.stock)));
               }
               return entry;
@@ -881,22 +898,98 @@ const SupabaseService = (() => {
     return updatedProduct;
   }
 
+  async function updateColorSizeStock(productId, colorIndex, size, newStock) {
+    const products = await getProducts();
+    const target = products.find(p => p.id === productId);
+    if (!target || !Array.isArray(target.colors) || !target.colors[colorIndex]) return null;
+
+    const cleanSize = String(size || '').trim();
+    if (!cleanSize) return null;
+    const safeStock = Math.max(0, Math.floor(Number(newStock) || 0));
+    const productSizes = Array.isArray(target.sizes) && target.sizes.length > 0 ? target.sizes : [cleanSize];
+
+    const updatedColors = target.colors.map((c, idx) => {
+      const base = typeof c === 'string' ? { name: c, hex: '#1C1C1E' } : { ...c };
+      const existingMap = base.sizeStocks && typeof base.sizeStocks === 'object' ? { ...base.sizeStocks } : null;
+
+      if (idx === colorIndex) {
+        const nextMap = {};
+        productSizes.forEach(sz => {
+          if (existingMap && existingMap[sz] !== undefined) {
+            nextMap[sz] = Math.max(0, Math.floor(Number(existingMap[sz]) || 0));
+          } else {
+            nextMap[sz] = 0;
+          }
+        });
+        nextMap[cleanSize] = safeStock;
+        base.sizeStocks = nextMap;
+        base.stock = Object.values(nextMap).reduce((s, v) => s + v, 0);
+      } else if (existingMap) {
+        base.sizeStocks = existingMap;
+        base.stock = Object.values(existingMap).reduce((s, v) => s + Math.max(0, Math.floor(Number(v) || 0)), 0);
+      } else if (typeof base.stock !== 'number' || isNaN(base.stock)) {
+        base.stock = 0;
+      }
+      return base;
+    });
+
+    const totalStock = updatedColors.reduce((sum, c) => sum + Math.max(0, Math.floor(Number(c.stock) || 0)), 0);
+    const updatedProduct = {
+      ...target,
+      colors: updatedColors,
+      stock: totalStock,
+      updated_at: new Date().toISOString()
+    };
+
+    const updatedList = products.map(p => (p.id === productId ? updatedProduct : p));
+    await window.CryptoEngine.setSecureStorage(LOCAL_PRODUCTS_KEY, updatedList);
+
+    if (isFirebaseConnected()) {
+      try {
+        await fetch(`${getFirestoreBaseUrl()}/products/${encodeURIComponent(productId)}?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(toFirestoreDoc(updatedProduct))
+        });
+      } catch (err) {
+        console.warn('[Firebase] Aviso ao atualizar estoque por cor/tamanho:', err);
+      }
+    }
+
+    if (isConnected()) {
+      try {
+        await supabaseClient.from('products').upsert(updatedProduct);
+      } catch (err) {
+        console.warn('[Supabase] Aviso ao atualizar estoque por cor/tamanho:', err);
+      }
+    }
+
+    return updatedProduct;
+  }
+
   async function decrementStockBatch(bagItems) {
     if (!Array.isArray(bagItems) || bagItems.length === 0) return [];
     const products = await getProducts();
 
-    // Soma quantidades por produto e por cor específica
+    // Soma quantidades por produto, por cor e por (cor + tamanho)
     const qtyByProduct = {};
     const qtyByProductColor = {};
+    const qtyByProductColorSize = {};
     bagItems.forEach(item => {
       if (item && item.product && item.product.id) {
         const pid = item.product.id;
         const q = Number(item.qty) || 1;
         qtyByProduct[pid] = (qtyByProduct[pid] || 0) + q;
         const colorName = item.color && item.color.name ? String(item.color.name).trim().toLowerCase() : '';
+        const sizeKey = String(item.size || '').trim();
         if (colorName) {
           if (!qtyByProductColor[pid]) qtyByProductColor[pid] = {};
           qtyByProductColor[pid][colorName] = (qtyByProductColor[pid][colorName] || 0) + q;
+          if (sizeKey) {
+            if (!qtyByProductColorSize[pid]) qtyByProductColorSize[pid] = {};
+            if (!qtyByProductColorSize[pid][colorName]) qtyByProductColorSize[pid][colorName] = {};
+            qtyByProductColorSize[pid][colorName][sizeKey] = (qtyByProductColorSize[pid][colorName][sizeKey] || 0) + q;
+          }
         }
       }
     });
@@ -911,14 +1004,28 @@ const SupabaseService = (() => {
       const hasPerColor =
         Array.isArray(prod.colors) &&
         prod.colors.length > 0 &&
-        prod.colors.some(c => c && typeof c.stock === 'number' && !isNaN(c.stock));
+        prod.colors.some(c => c && (typeof c.stock === 'number' || (c.sizeStocks && typeof c.sizeStocks === 'object')));
 
       if (hasPerColor && qtyByProductColor[prod.id]) {
         const colorMap = qtyByProductColor[prod.id];
+        const colorSizeMap = qtyByProductColorSize[prod.id] || {};
         const nextColors = prod.colors.map(c => {
           const cObj = typeof c === 'string' ? { name: c, hex: '#1C1C1E', stock: 0 } : { ...c };
-          const curColorStock = typeof cObj.stock === 'number' && !isNaN(cObj.stock) ? Math.max(0, Math.floor(cObj.stock)) : 0;
           const key = String(cObj.name || '').trim().toLowerCase();
+
+          if (cObj.sizeStocks && typeof cObj.sizeStocks === 'object' && Object.keys(cObj.sizeStocks).length > 0) {
+            const nextSizeStocks = { ...cObj.sizeStocks };
+            const orderedSizesForColor = colorSizeMap[key] || {};
+            Object.keys(orderedSizesForColor).forEach(sz => {
+              const curSz = Math.max(0, Math.floor(Number(nextSizeStocks[sz]) || 0));
+              nextSizeStocks[sz] = Math.max(0, curSz - orderedSizesForColor[sz]);
+            });
+            cObj.sizeStocks = nextSizeStocks;
+            cObj.stock = Object.values(nextSizeStocks).reduce((s, v) => s + Math.max(0, Math.floor(Number(v) || 0)), 0);
+            return cObj;
+          }
+
+          const curColorStock = typeof cObj.stock === 'number' && !isNaN(cObj.stock) ? Math.max(0, Math.floor(cObj.stock)) : 0;
           const cDeduct = colorMap[key] || 0;
           cObj.stock = Math.max(0, curColorStock - cDeduct);
           return cObj;
@@ -1122,6 +1229,7 @@ const SupabaseService = (() => {
     deleteProduct,
     updateProductStock,
     updateColorStock,
+    updateColorSizeStock,
     decrementStockBatch,
     getMetrics,
     recordProductClick,
