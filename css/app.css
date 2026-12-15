@@ -3308,3 +3308,100 @@ h1, h2, h3, h4, .brand-name, .hero-title, .dg-section-title, .sheet-title {
   border-color: var(--brand-accent);
   color: var(--brand-accent);
 }
+
+/* ============================================================================
+   QUANTIDADE POR COR (VITRINE, MODAL DO PRODUTO, FORMULÁRIO E ESTOQUE ADMIN)
+   ============================================================================ */
+.color-qty-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--label-secondary);
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: var(--fill-tertiary);
+}
+
+.color-chip.selected .color-qty-tag,
+.card-color-btn.selected .color-qty-tag {
+  background: rgba(var(--brand-accent-rgb), 0.16);
+  color: var(--brand-accent);
+}
+
+.color-chip.out-of-stock,
+.card-color-btn.out-of-stock {
+  opacity: 0.48;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.admin-color-qty-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.admin-color-qty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--separator);
+}
+
+.admin-color-qty-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--label-primary);
+  min-width: 110px;
+}
+
+.admin-color-qty-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-color-qty-input {
+  width: 64px;
+  height: 32px;
+  text-align: center;
+  border-radius: 8px;
+  border: 1.5px solid var(--separator);
+  background: var(--bg-tertiary);
+  color: var(--label-primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.admin-color-qty-input:focus {
+  outline: none;
+  border-color: var(--brand-accent);
+}
+
+.admin-stock-colors-list {
+  width: 100%;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--separator);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-stock-color-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--bg-tertiary);
+}

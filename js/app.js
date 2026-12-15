@@ -69,15 +69,15 @@ const App = (() => {
       parsed.forEach(entry => {
         const product = state.products.find(p => p.id === entry.productId && p.active !== false);
         if (!product) return;
-        const hasStock = typeof product.stock === 'number' && !isNaN(product.stock);
-        const maxStock = hasStock ? Math.max(0, Math.floor(product.stock)) : Infinity;
-        if (hasStock && maxStock <= 0) return;
+        const entryColor = entry.color && entry.color.name ? entry.color : null;
+        const maxStock = getMaxStockForSelection(product, entryColor);
+        if (maxStock <= 0) return;
 
         const safeQty = Math.min(Math.max(1, Math.floor(Number(entry.qty) || 1)), maxStock);
         restored.push({
           product,
           size: entry.size || (product.sizes && product.sizes[0]) || 'Único',
-          color: entry.color && entry.color.name ? entry.color : null,
+          color: entryColor,
           qty: safeQty
         });
       });
@@ -182,6 +182,63 @@ const App = (() => {
       return 'background: conic-gradient(#FF2D55, #FACC15, #22C55E, #3B82F6, #A855F7, #FF2D55);';
     }
     return `background-color: ${escapeHtml(hex)};`;
+  }
+
+  function productUsesPerColorStock(product) {
+    return Boolean(
+      product &&
+      Array.isArray(product.colors) &&
+      product.colors.length > 0 &&
+      product.colors.some(c => c && typeof c.stock === 'number' && !isNaN(c.stock))
+    );
+  }
+
+  function getColorStockQty(colorObj) {
+    if (!colorObj || typeof colorObj.stock !== 'number' || isNaN(colorObj.stock)) return 0;
+    return Math.max(0, Math.floor(colorObj.stock));
+  }
+
+  function getEffectiveTotalStock(product) {
+    if (!product) return 0;
+    if (productUsesPerColorStock(product)) {
+      return product.colors.reduce((sum, c) => sum + getColorStockQty(c), 0);
+    }
+    return typeof product.stock === 'number' && !isNaN(product.stock)
+      ? Math.max(0, Math.floor(product.stock))
+      : 0;
+  }
+
+  function getMaxStockForSelection(product, colorObj) {
+    if (!product) return 0;
+    if (productUsesPerColorStock(product)) {
+      if (!colorObj || !colorObj.name) return getEffectiveTotalStock(product);
+      const match = product.colors.find(c => c && c.name && c.name.toLowerCase() === colorObj.name.toLowerCase());
+      return match ? getColorStockQty(match) : 0;
+    }
+    const hasStockField = typeof product.stock === 'number' && !isNaN(product.stock);
+    return hasStockField ? Math.max(0, Math.floor(product.stock)) : Infinity;
+  }
+
+  function resolveSelectedColorForProduct(product) {
+    const colors = Array.isArray(product.colors) ? product.colors.filter(c => c && c.name) : [];
+    if (colors.length === 0) {
+      delete state.selectedColors[product.id];
+      return null;
+    }
+    const perColor = productUsesPerColorStock(product);
+    let current = state.selectedColors[product.id] || null;
+    const matchedCurrent = current ? colors.find(c => c.name === current.name) : null;
+
+    if (matchedCurrent && (!perColor || getColorStockQty(matchedCurrent) > 0)) {
+      state.selectedColors[product.id] = matchedCurrent;
+      return matchedCurrent;
+    }
+
+    const firstAvailable = perColor
+      ? (colors.find(c => getColorStockQty(c) > 0) || colors[0])
+      : colors[0];
+    state.selectedColors[product.id] = firstAvailable;
+    return firstAvailable;
   }
 
   const COLOR_THEMES = [
@@ -847,34 +904,35 @@ const App = (() => {
       state.selectedSizes[product.id] = selectedSize;
 
       const colors = Array.isArray(product.colors) ? product.colors.filter(c => c && c.name) : [];
-      let selectedColor = state.selectedColors[product.id] || null;
-      if (colors.length > 0) {
-        const stillValid = selectedColor && colors.some(c => c.name === selectedColor.name);
-        if (!stillValid) {
-          selectedColor = colors[0];
-          state.selectedColors[product.id] = selectedColor;
-        }
-      } else {
-        selectedColor = null;
-        delete state.selectedColors[product.id];
-      }
+      const perColorStock = productUsesPerColorStock(product);
+      const selectedColor = resolveSelectedColorForProduct(product);
 
       const formattedPrice = state.settings.show_prices ? formatCurrency(product.price) : null;
       const categoryLabel = `${escapeHtml(catMeta.icon || '🏷️')} ${escapeHtml(catMeta.name)}`;
       const sizePromptLabel = `Escolha (${escapeHtml(catMeta.sizeLabel || 'Tamanho')}):`;
 
-      const hasStockField = typeof product.stock === 'number' && !isNaN(product.stock);
-      const stockQty = hasStockField ? Math.max(0, Math.floor(product.stock)) : 0;
-      const isOutOfStock = hasStockField && stockQty <= 0;
+      const hasStockField = perColorStock || (typeof product.stock === 'number' && !isNaN(product.stock));
+      const totalStockQty = getEffectiveTotalStock(product);
+      const selectedColorStockQty = perColorStock && selectedColor ? getColorStockQty(selectedColor) : totalStockQty;
+      const isOutOfStock = hasStockField && totalStockQty <= 0;
+      const isSelectedColorOut = perColorStock && selectedColor && selectedColorStockQty <= 0;
 
       let stockBadgeHtml = '';
       if (hasStockField) {
-        if (stockQty <= 0) {
+        if (totalStockQty <= 0) {
           stockBadgeHtml = `<span class="product-stock-pill out-of-stock">❌ Esgotado (0 disponíveis)</span>`;
-        } else if (stockQty <= 3) {
-          stockBadgeHtml = `<span class="product-stock-pill low-stock">🔥 Últimas ${stockQty} ${stockQty === 1 ? 'unidade' : 'unidades'} em estoque!</span>`;
+        } else if (perColorStock && selectedColor) {
+          if (selectedColorStockQty <= 0) {
+            stockBadgeHtml = `<span class="product-stock-pill out-of-stock">❌ Cor ${escapeHtml(selectedColor.name)} esgotada (${totalStockQty} em outras cores)</span>`;
+          } else if (selectedColorStockQty <= 3) {
+            stockBadgeHtml = `<span class="product-stock-pill low-stock">🔥 ${selectedColorStockQty} ${selectedColorStockQty === 1 ? 'un.' : 'un.'} em ${escapeHtml(selectedColor.name)} (${totalStockQty} no total)</span>`;
+          } else {
+            stockBadgeHtml = `<span class="product-stock-pill in-stock">📦 ${selectedColorStockQty} un. em ${escapeHtml(selectedColor.name)} (${totalStockQty} no total)</span>`;
+          }
+        } else if (totalStockQty <= 3) {
+          stockBadgeHtml = `<span class="product-stock-pill low-stock">🔥 Últimas ${totalStockQty} ${totalStockQty === 1 ? 'unidade' : 'unidades'} em estoque!</span>`;
         } else {
-          stockBadgeHtml = `<span class="product-stock-pill in-stock">📦 ${stockQty} unidades em estoque</span>`;
+          stockBadgeHtml = `<span class="product-stock-pill in-stock">📦 ${totalStockQty} unidades em estoque</span>`;
         }
       }
 
@@ -912,18 +970,23 @@ const App = (() => {
             ${colors.length > 0 ? `
               <span class="sizes-label">Cor: <strong style="color: var(--label-primary);">${escapeHtml(selectedColor ? selectedColor.name : colors[0].name)}</strong></span>
               <div class="card-colors-row" role="radiogroup" aria-label="Escolha a cor">
-                ${colors.map((col, colIdx) => `
-                  <button
-                    type="button"
-                    class="card-color-btn ${selectedColor && selectedColor.name === col.name ? 'selected' : ''}"
-                    onclick="App.selectColor('${product.id}', ${colIdx}, false)"
-                    aria-pressed="${selectedColor && selectedColor.name === col.name}"
-                    ${isOutOfStock ? 'disabled' : ''}
-                  >
-                    <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
-                    <span>${escapeHtml(col.name)}</span>
-                  </button>
-                `).join('')}
+                ${colors.map((col, colIdx) => {
+                  const cQty = perColorStock ? getColorStockQty(col) : null;
+                  const cOut = perColorStock && cQty <= 0;
+                  return `
+                    <button
+                      type="button"
+                      class="card-color-btn ${selectedColor && selectedColor.name === col.name ? 'selected' : ''} ${cOut ? 'out-of-stock' : ''}"
+                      onclick="App.selectColor('${product.id}', ${colIdx}, false)"
+                      aria-pressed="${selectedColor && selectedColor.name === col.name}"
+                      ${isOutOfStock || cOut ? 'disabled' : ''}
+                    >
+                      <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                      <span>${escapeHtml(col.name)}</span>
+                      ${perColorStock ? `<span class="color-qty-tag">${cOut ? '0' : `${cQty} un.`}</span>` : ''}
+                    </button>
+                  `;
+                }).join('')}
               </div>
             ` : ''}
 
@@ -943,9 +1006,9 @@ const App = (() => {
             </div>
 
             <div class="product-actions">
-              ${isOutOfStock ? `
+              ${isOutOfStock || isSelectedColorOut ? `
                 <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm w-full" disabled>
-                  ❌ Produto Esgotado
+                  ❌ ${isOutOfStock ? 'Produto Esgotado' : 'Cor Esgotada'}
                 </button>
               ` : `
                 ${state.settings.allow_multiple_items ? `
@@ -1009,6 +1072,10 @@ const App = (() => {
       ? validColors[colorIndexOrName]
       : validColors.find(c => c.name === colorIndexOrName);
     if (!found) return;
+    if (productUsesPerColorStock(product) && getColorStockQty(found) <= 0) {
+      showToast(`A cor "${found.name}" está esgotada no momento.`);
+      return;
+    }
     state.selectedColors[productId] = found;
     trackProductInteraction(productId);
     renderCatalog();
@@ -1070,25 +1137,32 @@ const App = (() => {
     state.selectedSizes[product.id] = selectedSize;
 
     const colors = Array.isArray(product.colors) ? product.colors.filter(c => c && c.name) : [];
-    let selectedColor = state.selectedColors[product.id] || null;
-    if (colors.length > 0 && (!selectedColor || !colors.some(c => c.name === selectedColor.name))) {
-      selectedColor = colors[0];
-      state.selectedColors[product.id] = selectedColor;
-    }
+    const perColorStock = productUsesPerColorStock(product);
+    const selectedColor = resolveSelectedColorForProduct(product);
 
     const formattedPrice = state.settings.show_prices ? formatCurrency(product.price) : null;
-    const hasStockField = typeof product.stock === 'number' && !isNaN(product.stock);
-    const stockQty = hasStockField ? Math.max(0, Math.floor(product.stock)) : 0;
-    const isOutOfStock = hasStockField && stockQty <= 0;
+    const hasStockField = perColorStock || (typeof product.stock === 'number' && !isNaN(product.stock));
+    const totalStockQty = getEffectiveTotalStock(product);
+    const selectedColorStockQty = perColorStock && selectedColor ? getColorStockQty(selectedColor) : totalStockQty;
+    const isOutOfStock = hasStockField && totalStockQty <= 0;
+    const isSelectedColorOut = perColorStock && selectedColor && selectedColorStockQty <= 0;
 
     let stockBadgeHtml = '';
     if (hasStockField) {
-      if (stockQty <= 0) {
+      if (totalStockQty <= 0) {
         stockBadgeHtml = `<span class="product-stock-pill out-of-stock" style="align-self: flex-start;">❌ Esgotado (0 disponíveis)</span>`;
-      } else if (stockQty <= 3) {
-        stockBadgeHtml = `<span class="product-stock-pill low-stock" style="align-self: flex-start;">🔥 Últimas ${stockQty} ${stockQty === 1 ? 'unidade' : 'unidades'} em estoque!</span>`;
+      } else if (perColorStock && selectedColor) {
+        if (selectedColorStockQty <= 0) {
+          stockBadgeHtml = `<span class="product-stock-pill out-of-stock" style="align-self: flex-start;">❌ Cor ${escapeHtml(selectedColor.name)} esgotada (${totalStockQty} disponíveis em outras cores)</span>`;
+        } else if (selectedColorStockQty <= 3) {
+          stockBadgeHtml = `<span class="product-stock-pill low-stock" style="align-self: flex-start;">🔥 Restam ${selectedColorStockQty} ${selectedColorStockQty === 1 ? 'unidade' : 'unidades'} na cor ${escapeHtml(selectedColor.name)} (${totalStockQty} no total)</span>`;
+        } else {
+          stockBadgeHtml = `<span class="product-stock-pill in-stock" style="align-self: flex-start;">📦 ${selectedColorStockQty} unidades na cor ${escapeHtml(selectedColor.name)} (${totalStockQty} no total)</span>`;
+        }
+      } else if (totalStockQty <= 3) {
+        stockBadgeHtml = `<span class="product-stock-pill low-stock" style="align-self: flex-start;">🔥 Últimas ${totalStockQty} ${totalStockQty === 1 ? 'unidade' : 'unidades'} em estoque!</span>`;
       } else {
-        stockBadgeHtml = `<span class="product-stock-pill in-stock" style="align-self: flex-start;">📦 ${stockQty} unidades em estoque</span>`;
+        stockBadgeHtml = `<span class="product-stock-pill in-stock" style="align-self: flex-start;">📦 ${totalStockQty} unidades em estoque</span>`;
       }
     }
 
@@ -1145,26 +1219,33 @@ const App = (() => {
           ${formattedPrice ? `<div class="pd-price">${formattedPrice}</div>` : ''}
           ${product.description ? `<p class="pd-desc">${escapeHtml(product.description)}</p>` : ''}
 
-          <!-- Escolha de Cor (no mesmo estilo de Tamanho) -->
+          <!-- Escolha de Cor (no mesmo estilo de Tamanho, com quantidade por cor) -->
           ${colors.length > 0 ? `
             <div class="pd-option-block">
               <div class="pd-option-label">
                 <span>🎨 Escolha a Cor:</span>
-                <span class="pd-selected-val">${escapeHtml(selectedColor ? selectedColor.name : colors[0].name)}</span>
+                <span class="pd-selected-val">
+                  ${escapeHtml(selectedColor ? selectedColor.name : colors[0].name)}${perColorStock && selectedColor ? ` (${selectedColorStockQty} ${selectedColorStockQty === 1 ? 'disponível' : 'disponíveis'})` : ''}
+                </span>
               </div>
               <div class="colors-selector" role="radiogroup" aria-label="Escolha a cor">
-                ${colors.map((col, colIdx) => `
-                  <button
-                    type="button"
-                    class="color-chip ${selectedColor && selectedColor.name === col.name ? 'selected' : ''}"
-                    onclick="App.selectColor('${product.id}', ${colIdx}, true)"
-                    aria-pressed="${selectedColor && selectedColor.name === col.name}"
-                    ${isOutOfStock ? 'disabled' : ''}
-                  >
-                    <span class="color-swatch-dot" style="${getColorDotStyle(col.hex)}"></span>
-                    <span>${escapeHtml(col.name)}</span>
-                  </button>
-                `).join('')}
+                ${colors.map((col, colIdx) => {
+                  const cQty = perColorStock ? getColorStockQty(col) : null;
+                  const cOut = perColorStock && cQty <= 0;
+                  return `
+                    <button
+                      type="button"
+                      class="color-chip ${selectedColor && selectedColor.name === col.name ? 'selected' : ''} ${cOut ? 'out-of-stock' : ''}"
+                      onclick="App.selectColor('${product.id}', ${colIdx}, true)"
+                      aria-pressed="${selectedColor && selectedColor.name === col.name}"
+                      ${isOutOfStock || cOut ? 'disabled' : ''}
+                    >
+                      <span class="color-swatch-dot" style="${getColorDotStyle(col.hex)}"></span>
+                      <span>${escapeHtml(col.name)}</span>
+                      ${perColorStock ? `<span class="color-qty-tag">${cOut ? 'Esgotada' : `${cQty} un.`}</span>` : ''}
+                    </button>
+                  `;
+                }).join('')}
               </div>
             </div>
           ` : ''}
@@ -1192,9 +1273,9 @@ const App = (() => {
 
           <!-- Botões de Ação: Carrinho ou Direto pro WhatsApp -->
           <div class="pd-actions">
-            ${isOutOfStock ? `
+            ${isOutOfStock || isSelectedColorOut ? `
               <button type="button" class="hig-btn hig-btn-ghost" disabled>
-                ❌ Produto Esgotado no Momento
+                ❌ ${isOutOfStock ? 'Produto Esgotado no Momento' : 'Cor Esgotada — Escolha Outra Cor'}
               </button>
             ` : `
               ${state.settings.allow_multiple_items ? `
@@ -1280,37 +1361,44 @@ const App = (() => {
 
     trackProductInteraction(productId);
 
-    const hasStockField = typeof product.stock === 'number' && !isNaN(product.stock);
-    const maxStock = hasStockField ? Math.max(0, Math.floor(product.stock)) : Infinity;
+    const chosenSize = state.selectedSizes[productId] || (product.sizes && product.sizes[0]) || 'Único';
+    const perColorStock = productUsesPerColorStock(product);
+    const chosenColor = resolveSelectedColorForProduct(product);
+    const maxStock = getMaxStockForSelection(product, chosenColor);
 
-    if (hasStockField && maxStock <= 0) {
-      showToast('Este produto está esgotado no momento.');
+    if (maxStock <= 0) {
+      showToast(
+        perColorStock && chosenColor
+          ? `A cor "${chosenColor.name}" está esgotada no momento.`
+          : 'Este produto está esgotado no momento.'
+      );
       return;
     }
-
-    const chosenSize = state.selectedSizes[productId] || (product.sizes && product.sizes[0]) || 'Único';
-    const colors = Array.isArray(product.colors) ? product.colors.filter(c => c && c.name) : [];
-    const chosenColor = colors.length > 0
-      ? (state.selectedColors[productId] || colors[0])
-      : null;
 
     if (!state.settings.allow_multiple_items) {
       state.bag = [{ product, size: chosenSize, color: chosenColor, qty: 1 }];
     } else {
-      const totalInBagForProduct = state.bag
-        .filter(item => item.product.id === productId)
+      const chosenColorName = chosenColor ? chosenColor.name : '';
+      const totalInBagForSelection = state.bag
+        .filter(item => {
+          if (item.product.id !== productId) return false;
+          if (perColorStock) {
+            return ((item.color && item.color.name) || '').toLowerCase() === chosenColorName.toLowerCase();
+          }
+          return true;
+        })
         .reduce((acc, item) => acc + item.qty, 0);
 
-      if (totalInBagForProduct >= maxStock) {
-        if (openCheckinImmediately && totalInBagForProduct > 0) {
+      if (totalInBagForSelection >= maxStock) {
+        if (openCheckinImmediately && totalInBagForSelection > 0) {
           openPreCheckinModal();
         } else {
-          showToast(`Limite de estoque atingido: temos ${maxStock} ${maxStock === 1 ? 'unidade disponível' : 'unidades disponíveis'} deste item.`);
+          const colorSuffix = perColorStock && chosenColor ? ` na cor ${chosenColor.name}` : ' deste item';
+          showToast(`Limite de estoque atingido: temos ${maxStock} ${maxStock === 1 ? 'unidade disponível' : 'unidades disponíveis'}${colorSuffix}.`);
         }
         return;
       }
 
-      const chosenColorName = chosenColor ? chosenColor.name : '';
       const existingIndex = state.bag.findIndex(item =>
         item.product.id === productId &&
         item.size === chosenSize &&
@@ -1345,13 +1433,24 @@ const App = (() => {
       }
       item.qty -= 1;
     } else {
-      const hasStockField = typeof item.product.stock === 'number' && !isNaN(item.product.stock);
-      const maxStock = hasStockField ? Math.max(0, Math.floor(item.product.stock)) : Infinity;
+      const liveProd = state.products.find(p => p.id === item.product.id) || item.product;
+      const perColorStock = productUsesPerColorStock(liveProd);
+      const maxStock = getMaxStockForSelection(liveProd, item.color);
+      const itemColorName = (item.color && item.color.name) || '';
+
       const totalInBag = state.bag
-        .filter(i => i.product.id === item.product.id)
+        .filter(i => {
+          if (i.product.id !== item.product.id) return false;
+          if (perColorStock) {
+            return ((i.color && i.color.name) || '').toLowerCase() === itemColorName.toLowerCase();
+          }
+          return true;
+        })
         .reduce((acc, i) => acc + i.qty, 0);
+
       if (totalInBag >= maxStock) {
-        showToast(`Limite de estoque atingido (${maxStock} disponíveis).`);
+        const colorSuffix = perColorStock && itemColorName ? ` na cor ${itemColorName}` : '';
+        showToast(`Limite de estoque atingido (${maxStock} disponíveis${colorSuffix}).`);
         return;
       }
       item.qty += 1;
@@ -2402,9 +2501,9 @@ const App = (() => {
   function renderAdminStockTab() {
     const categories = getCategories();
     const products = state.products || [];
-    const totalUnits = products.reduce((sum, p) => sum + (typeof p.stock === 'number' && !isNaN(p.stock) ? Math.max(0, Math.floor(p.stock)) : 0), 0);
-    const lowStockCount = products.filter(p => typeof p.stock === 'number' && p.stock > 0 && p.stock <= 3).length;
-    const outOfStockCount = products.filter(p => !p.stock || p.stock <= 0).length;
+    const totalUnits = products.reduce((sum, p) => sum + getEffectiveTotalStock(p), 0);
+    const lowStockCount = products.filter(p => { const s = getEffectiveTotalStock(p); return s > 0 && s <= 3; }).length;
+    const outOfStockCount = products.filter(p => getEffectiveTotalStock(p) <= 0).length;
 
     return `
       <div class="flex flex-col gap-4">
@@ -2486,12 +2585,14 @@ const App = (() => {
                 <p class="text-caption1">Cadastre um produto ao lado ou na aba Produtos.</p>
               </div>
             ` : `
-              <div style="max-height: 480px; overflow-y: auto;">
+              <div style="max-height: 560px; overflow-y: auto;">
                 ${products.map(prod => {
                   const thumb = (prod.images && prod.images[0]) || 'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?auto=format&fit=crop&w=200&q=60';
-                  const qty = typeof prod.stock === 'number' && !isNaN(prod.stock) ? Math.max(0, Math.floor(prod.stock)) : 0;
+                  const qty = getEffectiveTotalStock(prod);
                   const statusClass = qty <= 0 ? 'out-of-stock' : qty <= 3 ? 'low-stock' : 'in-stock';
                   const statusTxt = qty <= 0 ? 'Esgotado' : qty <= 3 ? 'Últimas un.' : 'Disponível';
+                  const prodColors = Array.isArray(prod.colors) ? prod.colors.filter(c => c && c.name) : [];
+                  const hasPerColor = prodColors.length > 0;
                   return `
                     <div class="admin-product-row" style="flex-wrap: wrap;">
                       <div class="flex items-center gap-3" style="min-width: 0; flex: 1;">
@@ -2501,23 +2602,51 @@ const App = (() => {
                             ${escapeHtml(prod.name)}
                           </div>
                           <span class="product-stock-pill ${statusClass}" style="margin-bottom: 0; margin-top: 3px;">
-                            ${statusTxt}: ${qty} un.
+                            ${statusTxt}: ${qty} un.${hasPerColor ? ' (soma das cores)' : ''}
                           </span>
                         </div>
                       </div>
 
-                      <div class="stock-stepper">
-                        <button type="button" class="stock-stepper-btn" onclick="App.adjustProductStock('${prod.id}', -1)" title="Diminuir 1">−</button>
-                        <input
-                          type="number"
-                          min="0"
-                          class="stock-stepper-input"
-                          value="${qty}"
-                          onchange="App.setProductStockDirect('${prod.id}', this.value)"
-                          aria-label="Quantidade em estoque de ${escapeHtml(prod.name)}"
-                        />
-                        <button type="button" class="stock-stepper-btn" onclick="App.adjustProductStock('${prod.id}', 1)" title="Adicionar 1">+</button>
-                      </div>
+                      ${!hasPerColor ? `
+                        <div class="stock-stepper">
+                          <button type="button" class="stock-stepper-btn" onclick="App.adjustProductStock('${prod.id}', -1)" title="Diminuir 1">−</button>
+                          <input
+                            type="number"
+                            min="0"
+                            class="stock-stepper-input"
+                            value="${qty}"
+                            onchange="App.setProductStockDirect('${prod.id}', this.value)"
+                            aria-label="Quantidade em estoque de ${escapeHtml(prod.name)}"
+                          />
+                          <button type="button" class="stock-stepper-btn" onclick="App.adjustProductStock('${prod.id}', 1)" title="Adicionar 1">+</button>
+                        </div>
+                      ` : `
+                        <div class="admin-stock-colors-list">
+                          ${prodColors.map((col, cIdx) => {
+                            const cQty = typeof col.stock === 'number' && !isNaN(col.stock) ? Math.max(0, Math.floor(col.stock)) : 0;
+                            return `
+                              <div class="admin-stock-color-item">
+                                <div class="flex items-center gap-2" style="min-width: 0;">
+                                  <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                                  <span class="text-footnote font-semibold">${escapeHtml(col.name)}</span>
+                                </div>
+                                <div class="stock-stepper">
+                                  <button type="button" class="stock-stepper-btn" onclick="App.adjustColorStock('${prod.id}', ${cIdx}, -1)" title="Diminuir 1 unidade de ${escapeHtml(col.name)}">−</button>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    class="stock-stepper-input"
+                                    value="${cQty}"
+                                    onchange="App.setColorStockDirect('${prod.id}', ${cIdx}, this.value)"
+                                    aria-label="Quantidade de ${escapeHtml(prod.name)} na cor ${escapeHtml(col.name)}"
+                                  />
+                                  <button type="button" class="stock-stepper-btn" onclick="App.adjustColorStock('${prod.id}', ${cIdx}, 1)" title="Adicionar 1 unidade de ${escapeHtml(col.name)}">+</button>
+                                </div>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>
+                      `}
                     </div>
                   `;
                 }).join('')}
@@ -2789,9 +2918,13 @@ const App = (() => {
                   id="prod-stock"
                   class="form-input"
                   placeholder="Ex: 10"
-                  value="${editing.stock !== null && editing.stock !== undefined ? editing.stock : 10}"
+                  value="${state.formColors.length > 0 ? state.formColors.reduce((sum, c) => sum + Math.max(0, Math.floor(Number(c.stock) || 0)), 0) : (editing.stock !== null && editing.stock !== undefined ? editing.stock : 10)}"
+                  ${state.formColors.length > 0 ? 'readonly style="opacity: 0.85; cursor: not-allowed;"' : ''}
                   required
                 />
+                <div id="prod-stock-auto-note" class="form-helper" style="display: ${state.formColors.length > 0 ? 'block' : 'none'};">
+                  Calculado automaticamente pela soma das cores abaixo (Passo 5).
+                </div>
               </div>
             </div>
 
@@ -2905,17 +3038,37 @@ const App = (() => {
                 </button>
               </div>
 
-              <!-- Cores já selecionadas para este item -->
-              <div class="admin-selected-colors-strip" id="admin-selected-colors-strip">
+              <!-- Cores já selecionadas com quantidade individual por cor -->
+              <div class="admin-color-qty-list" id="admin-selected-colors-strip">
                 ${state.formColors.length === 0 ? `
-                  <span class="text-caption1 text-tertiary">Nenhuma cor marcada (opcional — se não marcar, o campo de cor fica oculto para o cliente).</span>
-                ` : state.formColors.map((col, idx) => `
-                  <span class="admin-selected-color-pill">
-                    <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
-                    <span>${escapeHtml(col.name)}</span>
-                    <button type="button" class="admin-selected-color-remove" onclick="App.removeAdminColor(${idx})" title="Remover cor">✕</button>
-                  </span>
-                `).join('')}
+                  <span class="text-caption1 text-tertiary">Nenhuma cor marcada (opcional — se marcar cores, você define a quantidade de unidades de cada cor abaixo).</span>
+                ` : state.formColors.map((col, idx) => {
+                  const colQty = typeof col.stock === 'number' && !isNaN(col.stock) ? Math.max(0, Math.floor(col.stock)) : 1;
+                  return `
+                    <div class="admin-color-qty-row">
+                      <div class="admin-color-qty-info">
+                        <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                        <span>${escapeHtml(col.name)}</span>
+                      </div>
+                      <div class="admin-color-qty-controls">
+                        <span class="text-caption1 text-secondary" style="margin-right: 2px;">Qtd:</span>
+                        <button type="button" class="bag-qty-btn" onclick="App.adjustAdminColorStock(${idx}, -1)" title="Diminuir 1">−</button>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          class="admin-color-qty-input"
+                          value="${colQty}"
+                          oninput="App.setAdminColorStock(${idx}, this.value)"
+                          aria-label="Quantidade da cor ${escapeHtml(col.name)}"
+                        />
+                        <button type="button" class="bag-qty-btn" onclick="App.adjustAdminColorStock(${idx}, 1)" title="Adicionar 1">+</button>
+                        <span class="text-caption1 text-secondary">un.</span>
+                        <button type="button" class="admin-selected-color-remove" style="margin-left: 6px;" onclick="App.removeAdminColor(${idx})" title="Remover cor">✕</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
               </div>
             </div>
 
@@ -2971,7 +3124,7 @@ const App = (() => {
                           ${escapeHtml(prod.name)}
                         </div>
                         <div class="text-caption1 text-secondary">
-                          ${escapeHtml(catMeta.icon || '🏷️')} ${escapeHtml(catMeta.name)} • ${priceTxt} • <strong>Estoque: ${typeof prod.stock === 'number' ? prod.stock : 0}</strong>
+                          ${escapeHtml(catMeta.icon || '🏷️')} ${escapeHtml(catMeta.name)} • ${priceTxt} • <strong>Estoque: ${getEffectiveTotalStock(prod)}</strong>
                         </div>
                         <div class="text-caption2 text-tertiary">
                           Tam: ${(prod.sizes || []).join(', ')}${Array.isArray(prod.images) && prod.images.length > 1 ? ` • 📷 ${prod.images.length} fotos` : ''}
@@ -2979,7 +3132,10 @@ const App = (() => {
                         ${Array.isArray(prod.colors) && prod.colors.length > 0 ? `
                           <div class="flex items-center flex-wrap gap-1" style="margin-top: 4px;">
                             ${prod.colors.map(col => `
-                              <span title="${escapeHtml(col.name)}" class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                              <span class="admin-selected-color-pill" style="padding: 2px 7px 2px 5px; font-size: 11px;">
+                                <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                                <span>${escapeHtml(col.name)}${typeof col.stock === 'number' && !isNaN(col.stock) ? `: ${Math.max(0, Math.floor(col.stock))}` : ''}</span>
+                              </span>
                             `).join('')}
                           </div>
                         ` : ''}
@@ -4377,7 +4533,7 @@ service cloud.firestore {
     if (existingIdx > -1) {
       state.formColors.splice(existingIdx, 1);
     } else {
-      state.formColors.push({ name, hex });
+      state.formColors.push({ name, hex, stock: 1 });
     }
     refreshAdminColorsUI();
   }
@@ -4402,15 +4558,51 @@ service cloud.firestore {
       return;
     }
 
-    state.formColors.push({ name: cleanName, hex: cleanHex });
+    state.formColors.push({ name: cleanName, hex: cleanHex, stock: 1 });
     nameInput.value = '';
     refreshAdminColorsUI();
-    showToast(`Cor "${cleanName}" adicionada!`);
+    showToast(`Cor "${cleanName}" adicionada! Defina a quantidade abaixo.`);
   }
 
   function removeAdminColor(idx) {
     state.formColors.splice(idx, 1);
     refreshAdminColorsUI();
+  }
+
+  function adjustAdminColorStock(idx, delta) {
+    if (!state.formColors[idx]) return;
+    const cur = typeof state.formColors[idx].stock === 'number' && !isNaN(state.formColors[idx].stock)
+      ? Math.max(0, Math.floor(state.formColors[idx].stock))
+      : 0;
+    state.formColors[idx].stock = Math.max(0, cur + delta);
+    refreshAdminColorsUI();
+  }
+
+  function setAdminColorStock(idx, rawQty) {
+    if (!state.formColors[idx]) return;
+    const parsed = rawQty === '' ? 0 : Math.max(0, Math.floor(Number(rawQty) || 0));
+    state.formColors[idx].stock = parsed;
+    syncTotalStockFromColors();
+  }
+
+  function syncTotalStockFromColors() {
+    const stockInput = document.getElementById('prod-stock');
+    const autoNote = document.getElementById('prod-stock-auto-note');
+    if (!stockInput) return;
+
+    if (state.formColors.length > 0) {
+      const total = state.formColors.reduce((sum, c) => sum + Math.max(0, Math.floor(Number(c.stock) || 0)), 0);
+      stockInput.value = String(total);
+      stockInput.readOnly = true;
+      stockInput.style.opacity = '0.85';
+      stockInput.style.cursor = 'not-allowed';
+      if (autoNote) autoNote.style.display = 'block';
+    } else {
+      stockInput.readOnly = false;
+      stockInput.style.opacity = '';
+      stockInput.style.cursor = '';
+      if (autoNote) autoNote.style.display = 'none';
+    }
   }
 
   function refreshAdminColorsUI() {
@@ -4421,18 +4613,41 @@ service cloud.firestore {
     });
 
     const strip = document.getElementById('admin-selected-colors-strip');
-    if (!strip) return;
-    if (state.formColors.length === 0) {
-      strip.innerHTML = `<span class="text-caption1 text-tertiary">Nenhuma cor marcada (opcional — se não marcar, o campo de cor fica oculto para o cliente).</span>`;
-      return;
+    if (strip) {
+      if (state.formColors.length === 0) {
+        strip.innerHTML = `<span class="text-caption1 text-tertiary">Nenhuma cor marcada (opcional — se marcar cores, você define a quantidade de unidades de cada cor abaixo).</span>`;
+      } else {
+        strip.innerHTML = state.formColors.map((col, idx) => {
+          const colQty = typeof col.stock === 'number' && !isNaN(col.stock) ? Math.max(0, Math.floor(col.stock)) : 1;
+          return `
+            <div class="admin-color-qty-row">
+              <div class="admin-color-qty-info">
+                <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                <span>${escapeHtml(col.name)}</span>
+              </div>
+              <div class="admin-color-qty-controls">
+                <span class="text-caption1 text-secondary" style="margin-right: 2px;">Qtd:</span>
+                <button type="button" class="bag-qty-btn" onclick="App.adjustAdminColorStock(${idx}, -1)" title="Diminuir 1">−</button>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  class="admin-color-qty-input"
+                  value="${colQty}"
+                  oninput="App.setAdminColorStock(${idx}, this.value)"
+                  aria-label="Quantidade da cor ${escapeHtml(col.name)}"
+                />
+                <button type="button" class="bag-qty-btn" onclick="App.adjustAdminColorStock(${idx}, 1)" title="Adicionar 1">+</button>
+                <span class="text-caption1 text-secondary">un.</span>
+                <button type="button" class="admin-selected-color-remove" style="margin-left: 6px;" onclick="App.removeAdminColor(${idx})" title="Remover cor">✕</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
     }
-    strip.innerHTML = state.formColors.map((col, idx) => `
-      <span class="admin-selected-color-pill">
-        <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
-        <span>${escapeHtml(col.name)}</span>
-        <button type="button" class="admin-selected-color-remove" onclick="App.removeAdminColor(${idx})" title="Remover cor">✕</button>
-      </span>
-    `).join('');
+
+    syncTotalStockFromColors();
   }
 
   function compressImageFile(file, maxWidth = 800, quality = 0.78) {
@@ -4469,9 +4684,17 @@ service cloud.firestore {
     const sizesRaw = document.getElementById('prod-custom-sizes').value;
 
     const sizes = sizesRaw.split(',').map(s => s.trim()).filter(Boolean);
-    const stock = stockRaw !== '' && stockRaw !== undefined && !isNaN(Number(stockRaw))
-      ? Math.max(0, Math.floor(Number(stockRaw)))
-      : 0;
+    const normalizedFormColors = state.formColors.map(c => ({
+      name: c.name,
+      hex: c.hex || '#1C1C1E',
+      stock: typeof c.stock === 'number' && !isNaN(c.stock) ? Math.max(0, Math.floor(c.stock)) : 0
+    }));
+
+    const stock = normalizedFormColors.length > 0
+      ? normalizedFormColors.reduce((sum, c) => sum + c.stock, 0)
+      : (stockRaw !== '' && stockRaw !== undefined && !isNaN(Number(stockRaw))
+          ? Math.max(0, Math.floor(Number(stockRaw)))
+          : 0);
 
     if (!name) {
       showToast('Digite o nome do produto.');
@@ -4492,7 +4715,7 @@ service cloud.firestore {
         price: priceRaw !== '' ? Number(priceRaw) : null,
         stock,
         sizes,
-        colors: [...state.formColors],
+        colors: normalizedFormColors,
         images: [...state.formImages]
       });
 
@@ -4515,7 +4738,21 @@ service cloud.firestore {
     if (!prod) return;
     state.editingProduct = JSON.parse(JSON.stringify(prod));
     state.formImages = Array.isArray(prod.images) ? [...prod.images] : [];
-    state.formColors = Array.isArray(prod.colors) ? JSON.parse(JSON.stringify(prod.colors)) : [];
+    const rawColors = Array.isArray(prod.colors) ? JSON.parse(JSON.stringify(prod.colors)) : [];
+    const alreadyHasPerColor = rawColors.some(c => c && typeof c.stock === 'number' && !isNaN(c.stock));
+    const fallbackPerColor = rawColors.length > 0 && !alreadyHasPerColor
+      ? Math.max(1, Math.floor((Number(prod.stock) || 0) / rawColors.length))
+      : 1;
+    state.formColors = rawColors
+      .filter(c => c && (typeof c === 'string' || c.name))
+      .map(c => {
+        if (typeof c === 'string') return { name: c, hex: '#1C1C1E', stock: fallbackPerColor };
+        return {
+          name: c.name,
+          hex: c.hex || '#1C1C1E',
+          stock: typeof c.stock === 'number' && !isNaN(c.stock) ? Math.max(0, Math.floor(c.stock)) : fallbackPerColor
+        };
+      });
     const catMeta = getCategoryMeta(prod.category);
     state.formSizes = Array.isArray(prod.sizes) && prod.sizes.length > 0
       ? [...prod.sizes]
@@ -4568,6 +4805,33 @@ service cloud.firestore {
       showToast(`Estoque atualizado para ${safeQty} ${safeQty === 1 ? 'unidade' : 'unidades'}!`);
     } catch (err) {
       showToast(err.message || 'Erro ao atualizar estoque.');
+    }
+  }
+
+  async function adjustColorStock(productId, colorIndex, delta) {
+    const prod = state.products.find(p => p.id === productId);
+    if (!prod || !Array.isArray(prod.colors) || !prod.colors[colorIndex]) return;
+    const cur = typeof prod.colors[colorIndex].stock === 'number' && !isNaN(prod.colors[colorIndex].stock)
+      ? Math.max(0, Math.floor(prod.colors[colorIndex].stock))
+      : 0;
+    const nextQty = Math.max(0, cur + delta);
+    await setColorStockDirect(productId, colorIndex, nextQty);
+  }
+
+  async function setColorStockDirect(productId, colorIndex, rawQty) {
+    const prod = state.products.find(p => p.id === productId);
+    const colorName = prod && Array.isArray(prod.colors) && prod.colors[colorIndex]
+      ? prod.colors[colorIndex].name
+      : 'cor';
+    const safeQty = Math.max(0, Math.floor(Number(rawQty) || 0));
+    try {
+      await window.SupabaseService.updateColorStock(productId, colorIndex, safeQty);
+      state.products = await window.SupabaseService.getProducts();
+      renderCatalog();
+      renderAdminDashboard();
+      showToast(`Estoque da cor ${colorName} atualizado para ${safeQty} ${safeQty === 1 ? 'unidade' : 'unidades'}!`);
+    } catch (err) {
+      showToast(err.message || 'Erro ao atualizar estoque da cor.');
     }
   }
 
@@ -5425,12 +5689,16 @@ service cloud.firestore {
     toggleAdminColor,
     addCustomAdminColor,
     removeAdminColor,
+    adjustAdminColorStock,
+    setAdminColorStock,
     handleSaveProduct,
     startEditProduct,
     cancelEditProduct,
     handleDeleteProduct,
     adjustProductStock,
     setProductStockDirect,
+    adjustColorStock,
+    setColorStockDirect,
     handleQuickAddStockProduct,
     refreshMetricsTab,
     handleResetMetrics,
