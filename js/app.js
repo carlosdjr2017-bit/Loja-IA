@@ -146,7 +146,8 @@ const App = (() => {
     editingProduct: null,
     formImages: [],
     formSizes: ['33/34', '35/36', '37/38', '39/40', '41/42', '43/44'],
-    formColors: []
+    formColors: [],
+    stockFormColors: []
   };
 
   const PRODUCT_COLOR_PALETTE = [
@@ -2649,14 +2650,49 @@ const App = (() => {
               <div class="grid" style="grid-template-columns: 1fr 1fr; gap: var(--space-3);">
                 <div class="form-group">
                   <label class="form-label" for="stock-new-cat">Departamento *</label>
-                  <select id="stock-new-cat" class="form-select">
+                  <select id="stock-new-cat" class="form-select" onchange="App.syncQuickStockCategory(this.value)">
                     ${categories.map(cat => `<option value="${escapeHtml(cat.id)}">${escapeHtml(cat.icon || '🏷️')} ${escapeHtml(cat.name)}</option>`).join('')}
                   </select>
                 </div>
 
                 <div class="form-group">
-                  <label class="form-label" for="stock-new-qty">Quantidade em Estoque *</label>
-                  <input type="number" id="stock-new-qty" class="form-input" min="0" step="1" value="10" required />
+                  <label class="form-label" for="stock-new-qty">Quantidade Inicial (por cor/item) *</label>
+                  <input type="number" id="stock-new-qty" class="form-input" min="0" step="1" value="6" required />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="stock-new-sizes">Tamanhos / Numerações (separados por vírgula) *</label>
+                <input
+                  type="text"
+                  id="stock-new-sizes"
+                  class="form-input"
+                  value="${escapeHtml(((categories[0] && categories[0].defaultSizes) || ['P', 'M', 'G', 'GG']).join(', '))}"
+                  placeholder="Ex: P, M, G, GG ou 33/34, 35/36, 37/38"
+                  required
+                />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Cores Disponíveis (Toque para marcar)</label>
+                <div class="admin-color-palette-grid" id="stock-quick-color-palette">
+                  ${PRODUCT_COLOR_PALETTE.slice(0, 16).map(col => {
+                    const isSel = (state.stockFormColors || []).some(c => c.name.toLowerCase() === col.name.toLowerCase());
+                    return `
+                      <button
+                        type="button"
+                        class="admin-palette-btn ${isSel ? 'selected' : ''}"
+                        onclick="App.toggleQuickStockColor('${escapeHtml(col.name)}', '${escapeHtml(col.hex)}')"
+                        title="${escapeHtml(col.name)}"
+                      >
+                        <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                        <span class="admin-palette-name">${escapeHtml(col.name)}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+                <div class="form-helper">
+                  Após publicar, você pode ajustar a quantidade exata de cada <strong>Cor + Tamanho</strong> na lista ao lado.
                 </div>
               </div>
 
@@ -2714,17 +2750,22 @@ const App = (() => {
                       </div>
 
                       ${!hasPerColor ? `
-                        <div class="stock-stepper">
-                          <button type="button" class="stock-stepper-btn" onclick="App.adjustProductStock('${prod.id}', -1)" title="Diminuir 1">−</button>
-                          <input
-                            type="number"
-                            min="0"
-                            class="stock-stepper-input"
-                            value="${qty}"
-                            onchange="App.setProductStockDirect('${prod.id}', this.value)"
-                            aria-label="Quantidade em estoque de ${escapeHtml(prod.name)}"
-                          />
-                          <button type="button" class="stock-stepper-btn" onclick="App.adjustProductStock('${prod.id}', 1)" title="Adicionar 1">+</button>
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <div class="stock-stepper">
+                            <button type="button" class="stock-stepper-btn" onclick="App.adjustProductStock('${prod.id}', -1)" title="Diminuir 1">−</button>
+                            <input
+                              type="number"
+                              min="0"
+                              class="stock-stepper-input"
+                              value="${qty}"
+                              onchange="App.setProductStockDirect('${prod.id}', this.value)"
+                              aria-label="Quantidade em estoque de ${escapeHtml(prod.name)}"
+                            />
+                            <button type="button" class="stock-stepper-btn" onclick="App.adjustProductStock('${prod.id}', 1)" title="Adicionar 1">+</button>
+                          </div>
+                          <button type="button" class="hig-btn hig-btn-secondary hig-btn-sm" onclick="App.startEditProduct('${prod.id}')" title="Definir cores e tamanhos desta peça">
+                            🎨 Cores & Tamanhos
+                          </button>
                         </div>
                       ` : `
                         <div class="admin-stock-colors-list">
@@ -4133,15 +4174,20 @@ const App = (() => {
                       />
                     </div>
                   </div>
-                  <div class="flex items-end gap-2">
+                  <div class="flex items-end gap-2" style="margin-bottom: 10px;">
                     <div style="flex: 1;">
-                      <label class="form-label" style="font-size: 11px;">Tamanhos Padrão (separados por vírgula)</label>
+                      <label class="form-label" style="font-size: 11px;">Tamanhos / Numerações Padrão (separados por vírgula)</label>
                       <input
                         type="text"
                         class="form-input"
                         value="${escapeHtml((cat.defaultSizes || []).join(', '))}"
                         onchange="App.updateCategorySizes(${idx}, this.value)"
                       />
+                      <div class="flex flex-wrap gap-1" style="margin-top: 6px;">
+                        <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" style="min-height: 26px; padding: 2px 8px; font-size: 11px;" onclick="App.applyCategorySizePreset(${idx}, 'roupas')">👕 PP a XG</button>
+                        <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" style="min-height: 26px; padding: 2px 8px; font-size: 11px;" onclick="App.applyCategorySizePreset(${idx}, 'calcados')">🩴 33/34 a 43/44</button>
+                        <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" style="min-height: 26px; padding: 2px 8px; font-size: 11px;" onclick="App.applyCategorySizePreset(${idx}, 'unico')">🏷️ Único</button>
+                      </div>
                     </div>
                     ${categories.length > 1 ? `
                       <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.deleteCategory(${idx})" title="Remover categoria">
@@ -4149,30 +4195,78 @@ const App = (() => {
                       </button>
                     ` : ''}
                   </div>
+
+                  <!-- Cores Padrão da Categoria (opcional — ativa em todas as categorias) -->
+                  <div>
+                    <label class="form-label" style="font-size: 11px; margin-bottom: 6px;">🎨 Cores Padrão da Categoria (Opcional — pré-carregadas ao cadastrar itens)</label>
+                    <div class="flex flex-wrap gap-1">
+                      ${PRODUCT_COLOR_PALETTE.slice(0, 14).map(col => {
+                        const isCatCol = Array.isArray(cat.defaultColors) && cat.defaultColors.some(c => (c.name || c).toLowerCase() === col.name.toLowerCase());
+                        return `
+                          <button
+                            type="button"
+                            class="card-color-btn ${isCatCol ? 'selected' : ''}"
+                            onclick="App.toggleCategoryDefaultColor(${idx}, '${escapeHtml(col.name)}', '${escapeHtml(col.hex)}')"
+                            title="${escapeHtml(col.name)}"
+                          >
+                            <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                            <span>${escapeHtml(col.name)}</span>
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
                 </div>
               `).join('')}
             </div>
 
-            <!-- 4. Adicionar Nova Categoria -->
+            <!-- 4. Adicionar Nova Categoria (já com Cor + Tamanho completos) -->
             <div class="p-4 bg-tertiary rounded-xl" style="border: 1px dashed var(--separator-opaque);">
-              <div class="text-subhead font-semibold" style="margin-bottom: 10px;">➕ Criar Nova Categoria</div>
+              <div class="text-subhead font-semibold" style="margin-bottom: 4px;">➕ Criar Nova Categoria</div>
+              <p class="text-caption1 text-secondary" style="margin-bottom: 10px;">
+                Toda nova categoria já nasce com seleção completa de <strong>Cores + Tamanhos + Estoque por Cor e Tamanho</strong>.
+              </p>
               <div class="grid" style="grid-template-columns: 74px 1fr 1fr; gap: 8px; margin-bottom: 8px;">
                 <div>
                   <label class="form-label" style="font-size: 11px;">Emoji</label>
-                  <input type="text" id="new-cat-icon" class="form-input text-center" value="🧢" />
+                  <input type="text" id="new-cat-icon" class="form-input text-center" value="👗" />
                 </div>
                 <div>
                   <label class="form-label" style="font-size: 11px;">Nome *</label>
-                  <input type="text" id="new-cat-name" class="form-input" placeholder="Ex: Bonés ou Bolsas" />
+                  <input type="text" id="new-cat-name" class="form-input" placeholder="Ex: Moda Praia, Bolsas, Lingerie" />
                 </div>
                 <div>
                   <label class="form-label" style="font-size: 11px;">Medida</label>
-                  <input type="text" id="new-cat-sizelabel" class="form-input" placeholder="Ex: Tamanho" value="Tamanho" />
+                  <input type="text" id="new-cat-sizelabel" class="form-input" placeholder="Ex: Tamanho ou Numeração" value="Tamanho" />
                 </div>
               </div>
-              <div class="form-group" style="margin-bottom: 8px;">
-                <label class="form-label" style="font-size: 11px;">Tamanhos Padrão (separados por vírgula)</label>
-                <input type="text" id="new-cat-sizes" class="form-input" value="Único" placeholder="Ex: Único ou P, M, G" />
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label class="form-label" style="font-size: 11px;">Tamanhos / Numerações Padrão (separados por vírgula)</label>
+                <input type="text" id="new-cat-sizes" class="form-input" value="PP, P, M, G, GG, XG" placeholder="Ex: PP, P, M, G, GG ou 33/34, 35/36, 37/38" />
+                <div class="flex flex-wrap gap-1" style="margin-top: 6px;">
+                  <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" style="min-height: 26px; padding: 2px 8px; font-size: 11px;" onclick="App.applyNewCategorySizePreset('roupas')">👕 PP a XG</button>
+                  <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" style="min-height: 26px; padding: 2px 8px; font-size: 11px;" onclick="App.applyNewCategorySizePreset('calcados')">🩴 33/34 a 43/44</button>
+                  <button type="button" class="hig-btn hig-btn-ghost hig-btn-sm" style="min-height: 26px; padding: 2px 8px; font-size: 11px;" onclick="App.applyNewCategorySizePreset('unico')">🏷️ Único</button>
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label class="form-label" style="font-size: 11px; margin-bottom: 6px;">🎨 Cores Padrão da Nova Categoria (Opcional)</label>
+                <div class="flex flex-wrap gap-1" id="new-cat-colors-picker">
+                  ${PRODUCT_COLOR_PALETTE.slice(0, 14).map(col => {
+                    const isSel = pendingNewCategoryColors.some(c => c.name.toLowerCase() === col.name.toLowerCase());
+                    return `
+                      <button
+                        type="button"
+                        class="card-color-btn ${isSel ? 'selected' : ''}"
+                        onclick="App.toggleNewCategoryColor('${escapeHtml(col.name)}', '${escapeHtml(col.hex)}')"
+                        title="${escapeHtml(col.name)}"
+                      >
+                        <span class="color-swatch-dot is-sm" style="${getColorDotStyle(col.hex)}"></span>
+                        <span>${escapeHtml(col.name)}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
               </div>
               <div class="flex items-center gap-2 flex-wrap" style="margin-bottom: 10px;">
                 <label class="hig-btn hig-btn-ghost hig-btn-sm cursor-pointer">
@@ -4577,7 +4671,20 @@ service cloud.firestore {
     const catMeta = getCategoryMeta(newCat);
     state.formSizes = Array.isArray(catMeta.defaultSizes) && catMeta.defaultSizes.length > 0
       ? [...catMeta.defaultSizes]
-      : ['P', 'M', 'G'];
+      : ['PP', 'P', 'M', 'G', 'GG', 'XG'];
+
+    // Se a categoria tiver cores padrão e nenhuma cor tiver sido marcada ainda, pré-carrega automaticamente
+    if (state.formColors.length === 0 && Array.isArray(catMeta.defaultColors) && catMeta.defaultColors.length > 0) {
+      state.formColors = catMeta.defaultColors
+        .filter(c => c && c.name)
+        .map(c => {
+          const sizeStocks = buildInitialSizeStocks(state.formSizes, null);
+          const total = Object.values(sizeStocks).reduce((s, v) => s + v, 0);
+          return { name: c.name, hex: c.hex || '#1C1C1E', stock: total, sizeStocks };
+        });
+    } else if (state.formColors.length > 0) {
+      state.formColors.forEach(col => syncColorSizeStocks(col));
+    }
     renderAdminDashboard();
   }
 
@@ -4960,6 +5067,7 @@ service cloud.firestore {
   function startEditProduct(productId) {
     const prod = state.products.find(p => p.id === productId);
     if (!prod) return;
+    state.adminTab = 'produtos';
     state.editingProduct = JSON.parse(JSON.stringify(prod));
     state.formImages = Array.isArray(prod.images) ? [...prod.images] : [];
     const catMeta = getCategoryMeta(prod.category);
@@ -5093,11 +5201,43 @@ service cloud.firestore {
     }
   }
 
+  function syncQuickStockCategory(catId) {
+    const catMeta = getCategoryMeta(catId);
+    const sizesEl = document.getElementById('stock-new-sizes');
+    if (sizesEl) {
+      const defSizes = Array.isArray(catMeta.defaultSizes) && catMeta.defaultSizes.length > 0
+        ? catMeta.defaultSizes
+        : ['PP', 'P', 'M', 'G', 'GG', 'XG'];
+      sizesEl.value = defSizes.join(', ');
+    }
+    if (Array.isArray(catMeta.defaultColors) && catMeta.defaultColors.length > 0 && state.stockFormColors.length === 0) {
+      state.stockFormColors = catMeta.defaultColors.map(c => ({ name: c.name, hex: c.hex || '#1C1C1E' }));
+      document.querySelectorAll('#stock-quick-color-palette .admin-palette-btn').forEach(btn => {
+        const colName = btn.getAttribute('title') || '';
+        btn.classList.toggle('selected', state.stockFormColors.some(c => c.name.toLowerCase() === colName.toLowerCase()));
+      });
+    }
+  }
+
+  function toggleQuickStockColor(name, hex) {
+    const idx = state.stockFormColors.findIndex(c => c.name.toLowerCase() === name.toLowerCase());
+    if (idx > -1) {
+      state.stockFormColors.splice(idx, 1);
+    } else {
+      state.stockFormColors.push({ name, hex });
+    }
+    document.querySelectorAll('#stock-quick-color-palette .admin-palette-btn').forEach(btn => {
+      const colName = btn.getAttribute('title') || '';
+      btn.classList.toggle('selected', state.stockFormColors.some(c => c.name.toLowerCase() === colName.toLowerCase()));
+    });
+  }
+
   async function handleQuickAddStockProduct(event) {
     event.preventDefault();
     const name = (document.getElementById('stock-new-name')?.value || '').trim();
     const category = document.getElementById('stock-new-cat')?.value || getCategories()[0].id;
     const qtyRaw = document.getElementById('stock-new-qty')?.value;
+    const sizesRaw = (document.getElementById('stock-new-sizes')?.value || '').trim();
     const priceRaw = (document.getElementById('stock-new-price')?.value || '').trim();
     const photoInput = document.getElementById('stock-new-photo');
 
@@ -5106,16 +5246,27 @@ service cloud.firestore {
       return;
     }
 
-    const stock = Math.max(0, Math.floor(Number(qtyRaw) || 0));
+    const baseQty = Math.max(0, Math.floor(Number(qtyRaw) || 0));
     const catMeta = getCategoryMeta(category);
-    const defaultSizes = Array.isArray(catMeta.defaultSizes) && catMeta.defaultSizes.length > 0
-      ? [...catMeta.defaultSizes]
-      : ['Único'];
+    const parsedSizes = sizesRaw.split(',').map(s => s.trim()).filter(Boolean);
+    const defaultSizes = parsedSizes.length > 0
+      ? parsedSizes
+      : (Array.isArray(catMeta.defaultSizes) && catMeta.defaultSizes.length > 0 ? [...catMeta.defaultSizes] : ['Único']);
+
+    const colorsPayload = (state.stockFormColors || []).map(c => {
+      const sizeStocks = buildInitialSizeStocks(defaultSizes, baseQty);
+      const colTotal = Object.values(sizeStocks).reduce((s, v) => s + v, 0);
+      return { name: c.name, hex: c.hex || '#1C1C1E', stock: colTotal, sizeStocks };
+    });
+
+    const totalStock = colorsPayload.length > 0
+      ? colorsPayload.reduce((sum, c) => sum + c.stock, 0)
+      : baseQty;
 
     const images = [];
     if (photoInput && photoInput.files && photoInput.files[0]) {
       try {
-        const compressed = await compressImageFile(photoInput.files[0], 900, 0.82);
+        const compressed = await compressImageFile(photoInput.files[0], 800, 0.78);
         images.push(compressed);
       } catch {
         // segue sem foto se falhar
@@ -5128,15 +5279,17 @@ service cloud.firestore {
         category,
         description: '',
         price: priceRaw !== '' ? Number(priceRaw) : null,
-        stock,
+        stock: totalStock,
         sizes: defaultSizes,
+        colors: colorsPayload,
         images
       });
 
+      state.stockFormColors = [];
       state.products = await window.SupabaseService.getProducts();
       renderCatalog();
       renderAdminDashboard();
-      showToast(`"${name}" adicionado ao estoque (${stock} un.) e publicado na vitrine!`);
+      showToast(`"${name}" adicionado ao estoque (${totalStock} un.) e publicado na vitrine!`);
     } catch (err) {
       showToast(err.message || 'Erro ao adicionar produto no estoque.');
     }
@@ -5375,6 +5528,8 @@ service cloud.firestore {
     showToast(`Foto de "${cats[idx].name}" removida.`);
   }
 
+  let pendingNewCategoryColors = [];
+
   async function handleNewCategoryImageUpload(event) {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
@@ -5401,8 +5556,63 @@ service cloud.firestore {
     const cats = [...getCategories()];
     if (!cats[idx]) return;
     const parsed = rawSizes.split(',').map(s => s.trim()).filter(Boolean);
-    cats[idx] = { ...cats[idx], defaultSizes: parsed.length > 0 ? parsed : ['Único'] };
+    cats[idx] = { ...cats[idx], defaultSizes: parsed.length > 0 ? parsed : ['PP', 'P', 'M', 'G', 'GG', 'XG'] };
     state.settings.categories = cats;
+  }
+
+  function applyCategorySizePreset(idx, presetType) {
+    const cats = [...getCategories()];
+    if (!cats[idx]) return;
+    const map = {
+      roupas: { label: 'Tamanho', sizes: ['PP', 'P', 'M', 'G', 'GG', 'XG'] },
+      calcados: { label: 'Numeração', sizes: ['33/34', '35/36', '37/38', '39/40', '41/42', '43/44'] },
+      unico: { label: 'Tamanho', sizes: ['Único'] }
+    };
+    const chosen = map[presetType] || map.roupas;
+    cats[idx] = { ...cats[idx], sizeLabel: chosen.label, defaultSizes: [...chosen.sizes] };
+    state.settings.categories = cats;
+    renderAdminDashboard();
+  }
+
+  function applyNewCategorySizePreset(presetType) {
+    const map = {
+      roupas: { label: 'Tamanho', sizes: 'PP, P, M, G, GG, XG' },
+      calcados: { label: 'Numeração', sizes: '33/34, 35/36, 37/38, 39/40, 41/42, 43/44' },
+      unico: { label: 'Tamanho', sizes: 'Único' }
+    };
+    const chosen = map[presetType] || map.roupas;
+    const labelEl = document.getElementById('new-cat-sizelabel');
+    const sizesEl = document.getElementById('new-cat-sizes');
+    if (labelEl) labelEl.value = chosen.label;
+    if (sizesEl) sizesEl.value = chosen.sizes;
+  }
+
+  function toggleCategoryDefaultColor(idx, name, hex) {
+    const cats = [...getCategories()];
+    if (!cats[idx]) return;
+    const current = Array.isArray(cats[idx].defaultColors) ? [...cats[idx].defaultColors] : [];
+    const existsIdx = current.findIndex(c => (c.name || c).toLowerCase() === name.toLowerCase());
+    if (existsIdx > -1) {
+      current.splice(existsIdx, 1);
+    } else {
+      current.push({ name, hex });
+    }
+    cats[idx] = { ...cats[idx], defaultColors: current, enableColors: true, enableSizes: true };
+    state.settings.categories = cats;
+    renderAdminDashboard();
+  }
+
+  function toggleNewCategoryColor(name, hex) {
+    const existsIdx = pendingNewCategoryColors.findIndex(c => c.name.toLowerCase() === name.toLowerCase());
+    if (existsIdx > -1) {
+      pendingNewCategoryColors.splice(existsIdx, 1);
+    } else {
+      pendingNewCategoryColors.push({ name, hex });
+    }
+    document.querySelectorAll('#new-cat-colors-picker .card-color-btn').forEach(btn => {
+      const colName = btn.getAttribute('title') || '';
+      btn.classList.toggle('selected', pendingNewCategoryColors.some(c => c.name.toLowerCase() === colName.toLowerCase()));
+    });
   }
 
   function pickNewCategoryEmoji(emoji) {
@@ -5414,7 +5624,7 @@ service cloud.firestore {
     const icon = (document.getElementById('new-cat-icon')?.value || '🏷️').trim();
     const name = (document.getElementById('new-cat-name')?.value || '').trim();
     const sizeLabel = (document.getElementById('new-cat-sizelabel')?.value || 'Tamanho').trim();
-    const sizesRaw = document.getElementById('new-cat-sizes')?.value || 'Único';
+    const sizesRaw = document.getElementById('new-cat-sizes')?.value || 'PP, P, M, G, GG, XG';
 
     if (!name) {
       showToast('Digite um nome para a nova categoria.');
@@ -5438,15 +5648,19 @@ service cloud.firestore {
       icon: icon || '🏷️',
       image: pendingNewCategoryImage || '',
       sizeLabel: sizeLabel || 'Tamanho',
-      defaultSizes: defaultSizes.length > 0 ? defaultSizes : ['Único']
+      defaultSizes: defaultSizes.length > 0 ? defaultSizes : ['PP', 'P', 'M', 'G', 'GG', 'XG'],
+      defaultColors: [...pendingNewCategoryColors],
+      enableColors: true,
+      enableSizes: true
     });
 
     pendingNewCategoryImage = '';
+    pendingNewCategoryColors = [];
     state.settings.categories = cats;
     applyThemeAndBranding();
     renderCatalog();
     renderAdminDashboard();
-    showToast(`Categoria "${name}" criada! Clique em "Salvar Todas as Alterações" para gravar.`);
+    showToast(`Categoria "${name}" criada com Cor + Tamanho! Clique em "Salvar Todas as Alterações" para gravar.`);
   }
 
   function deleteCategory(idx) {
@@ -5961,6 +6175,8 @@ service cloud.firestore {
     setColorStockDirect,
     adjustColorSizeStock,
     setColorSizeStockDirect,
+    syncQuickStockCategory,
+    toggleQuickStockColor,
     handleQuickAddStockProduct,
     refreshMetricsTab,
     handleResetMetrics,
@@ -5983,6 +6199,10 @@ service cloud.firestore {
     handleNewCategoryImageUpload,
     updateCategoryField,
     updateCategorySizes,
+    applyCategorySizePreset,
+    applyNewCategorySizePreset,
+    toggleCategoryDefaultColor,
+    toggleNewCategoryColor,
     pickNewCategoryEmoji,
     addNewCategory,
     deleteCategory,
