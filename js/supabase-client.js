@@ -616,16 +616,39 @@ const SupabaseService = (() => {
   }
 
   async function getProducts() {
-    // 1. Tenta Firebase Firestore se conectado
+    // 1. Tenta Firebase Firestore se conectado (percorre TODAS as páginas via nextPageToken)
     if (isFirebaseConnected()) {
       try {
-        const res = await fetch(`${getFirestoreBaseUrl()}/products?key=${encodeURIComponent(firebaseConfig.apiKey)}`);
-        if (res.ok) {
+        const allDocs = [];
+        let pageToken = '';
+        let pageCount = 0;
+        let fetchedAnyPage = false;
+
+        do {
+          pageCount += 1;
+          let url = `${getFirestoreBaseUrl()}/products?pageSize=100&key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+          if (pageToken) {
+            url += `&pageToken=${encodeURIComponent(pageToken)}`;
+          }
+          const res = await fetch(url);
+          if (!res.ok) {
+            throw new Error(`Firestore HTTP ${res.status}`);
+          }
+          fetchedAnyPage = true;
           const data = await res.json();
-          const docs = (data.documents || []).map(fromFirestoreDoc).filter(Boolean);
-          docs.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
-          await window.CryptoEngine.setSecureStorage(LOCAL_PRODUCTS_KEY, docs);
-          return docs;
+          const pageDocs = (data.documents || []).map(fromFirestoreDoc).filter(Boolean);
+          allDocs.push(...pageDocs);
+          pageToken = data.nextPageToken || '';
+        } while (pageToken && pageCount < 50);
+
+        if (fetchedAnyPage) {
+          allDocs.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+          try {
+            await window.CryptoEngine.setSecureStorage(LOCAL_PRODUCTS_KEY, allDocs);
+          } catch (cacheErr) {
+            console.warn('[Firebase] Aviso ao atualizar cache local de produtos:', cacheErr);
+          }
+          return allDocs;
         }
       } catch (err) {
         console.warn('[Firebase] Usando produtos locais criptografados:', err);
