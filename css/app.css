@@ -3502,6 +3502,143 @@ h1, h2, h3, h4, .brand-name, .hero-title, .dg-section-title, .sheet-title {
 }
 
 /* ============================================================================
+   MOLDURAS & FOTOS PERSONALIZÁVEIS — ÍCONES DE ATENDIMENTO & SISTEMA
+   (Cabeçalho da vitrine, Rodapé Atendimento & Privacidade e Menu Lateral Admin)
+   ============================================================================ */
+body {
+  --sys-icon-size: 26px;
+  --sys-icon-radius: 50%;
+}
+
+body.sys-size-sm { --sys-icon-size: 22px; }
+body.sys-size-md { --sys-icon-size: 26px; }
+body.sys-size-lg { --sys-icon-size: 32px; }
+
+body.sys-shape-circle    { --sys-icon-radius: 50%; }
+body.sys-shape-squircle  { --sys-icon-radius: 8px; }
+body.sys-shape-square    { --sys-icon-radius: 3px; }
+body.sys-shape-frameless { --sys-icon-radius: 6px; }
+
+.sys-icon-frame {
+  width: var(--sys-icon-size);
+  height: var(--sys-icon-size);
+  border-radius: var(--sys-icon-radius);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  font-size: calc(var(--sys-icon-size) * 0.56);
+  line-height: 1;
+  background: var(--bg-secondary);
+  border: 1.5px solid var(--separator);
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.sys-icon-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: inherit;
+}
+
+body.sys-border-soft .sys-icon-frame {
+  border: 1.5px solid var(--separator);
+  background: var(--bg-secondary);
+}
+
+body.sys-border-accent .sys-icon-frame {
+  border: 2px solid var(--brand-accent);
+  background: var(--brand-accent-soft);
+}
+
+body.sys-border-double .sys-icon-frame {
+  border: 2px solid var(--brand-accent);
+  padding: 2px;
+  background: var(--bg-tertiary);
+}
+
+body.sys-border-double .sys-icon-frame img {
+  border-radius: calc(var(--sys-icon-radius) - 2px);
+}
+
+body.sys-border-glass .sys-icon-frame {
+  background: var(--liquid-glass-bg);
+  backdrop-filter: var(--liquid-blur);
+  -webkit-backdrop-filter: var(--liquid-blur);
+  border: 1.5px solid var(--liquid-glass-border);
+  box-shadow: var(--liquid-glass-specular), var(--shadow-xs);
+}
+
+body.sys-border-none .sys-icon-frame,
+body.sys-shape-frameless .sys-icon-frame {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+/* Ajuste limpo no rodapé escuro e item ativo da sidebar do Admin */
+.dg-footer-link-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dg-footer .sys-icon-frame {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+body.sys-border-accent .dg-footer .sys-icon-frame,
+body.sys-border-double .dg-footer .sys-icon-frame {
+  border-color: var(--brand-accent);
+}
+
+body.sys-border-none .dg-footer .sys-icon-frame,
+body.sys-shape-frameless .dg-footer .sys-icon-frame {
+  background: transparent;
+  border: none;
+}
+
+.admin-nav-item.active .sys-icon-frame {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+body.sys-border-none .admin-nav-item.active .sys-icon-frame,
+body.sys-shape-frameless .admin-nav-item.active .sys-icon-frame {
+  background: transparent;
+  border: none;
+}
+
+/* Prévia ao vivo dentro do editor de Ícones de Atendimento & Sistema */
+.sys-icons-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--separator);
+  align-items: center;
+}
+
+.sys-icons-preview-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 8px;
+  border-radius: var(--radius-full);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--separator);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--label-primary);
+}
+
+/* ============================================================================
    OTIMIZAÇÃO COMPLETA DE DIMENSÕES E PROPORÇÕES PARA NAVEGADORES MOBILE
    ============================================================================ */
 html {

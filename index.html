@@ -56,7 +56,7 @@
       </div>
 
       <!-- Ações Utilitárias (Atendimento, Sacola com Contador, Admin) -->
-      <div class="navbar-actions">
+      <div class="navbar-actions" id="navbar-actions-wrap">
         <a
           id="nav-whatsapp-direct"
           href="#"
@@ -65,7 +65,7 @@
           class="dg-icon-action dg-action-whatsapp hidden"
           title="Falar no WhatsApp"
         >
-          <span class="dg-action-icon">💬</span>
+          <span class="dg-action-icon sys-icon-frame" id="nav-whatsapp-icon">💬</span>
           <span class="dg-action-label">WhatsApp</span>
         </a>
 
@@ -76,7 +76,7 @@
           onclick="App.openPreCheckinModal()"
           title="Ver itens selecionados para o WhatsApp"
         >
-          <span class="dg-action-icon">🛍️</span>
+          <span class="dg-action-icon sys-icon-frame" id="nav-bag-icon">🛍️</span>
           <span class="dg-action-label">Sacola</span>
           <span id="header-bag-count" class="dg-bag-badge hidden">0</span>
         </button>
@@ -87,7 +87,7 @@
           onclick="App.openAdminModal()"
           title="Acesso exclusivo do Administrador (Protegido por Senha)"
         >
-          <span class="dg-action-icon">🔒</span>
+          <span class="dg-action-icon sys-icon-frame" id="nav-admin-icon">🔒</span>
           <span class="dg-action-label">Admin</span>
         </button>
       </div>
@@ -198,17 +198,21 @@
       <div class="dg-footer-col">
         <div class="dg-footer-heading">Atendimento &amp; Privacidade</div>
         <div class="dg-footer-links-col">
-          <a id="footer-whatsapp-link" href="#" target="_blank" rel="noopener noreferrer" class="dg-footer-link hidden">
-            💬 Falar pelo WhatsApp
+          <a id="footer-whatsapp-link" href="#" target="_blank" rel="noopener noreferrer" class="dg-footer-link dg-footer-link-icon hidden">
+            <span class="sys-icon-frame" id="footer-whatsapp-icon">💬</span>
+            <span>Falar pelo WhatsApp</span>
           </a>
-          <a id="footer-instagram-link" href="#" target="_blank" rel="noopener noreferrer" class="dg-footer-link hidden">
-            📸 Nosso Instagram
+          <a id="footer-instagram-link" href="#" target="_blank" rel="noopener noreferrer" class="dg-footer-link dg-footer-link-icon hidden">
+            <span class="sys-icon-frame" id="footer-instagram-icon">📸</span>
+            <span>Nosso Instagram</span>
           </a>
-          <button type="button" class="dg-footer-link" onclick="App.openLgpdModal()">
-            🛡️ Central LGPD &amp; Criptografia AES-256
+          <button type="button" class="dg-footer-link dg-footer-link-icon" onclick="App.openLgpdModal()">
+            <span class="sys-icon-frame" id="footer-lgpd-icon">🛡️</span>
+            <span>Central LGPD &amp; Criptografia AES-256</span>
           </button>
-          <button type="button" class="dg-footer-link" onclick="App.openAdminModal()">
-            🔒 Área do Administrador (Restrito)
+          <button type="button" class="dg-footer-link dg-footer-link-icon" onclick="App.openAdminModal()">
+            <span class="sys-icon-frame" id="footer-admin-icon">🔒</span>
+            <span>Área do Administrador (Restrito)</span>
           </button>
         </div>
       </div>

@@ -104,6 +104,17 @@ const SupabaseService = (() => {
     benefits_icon_border: 'soft',   // 'soft' | 'accent' | 'double' | 'glass' | 'none'
     benefits_icon_size: 'md',       // 'sm' | 'md' | 'lg'
     benefits_items: DEFAULT_BENEFITS,
+    system_icon_shape: 'circle',    // 'circle' | 'squircle' | 'square' | 'frameless'
+    system_icon_border: 'soft',     // 'soft' | 'accent' | 'double' | 'glass' | 'none'
+    system_icon_size: 'md',         // 'sm' | 'md' | 'lg'
+    system_icons: {
+      whatsapp: { icon: '💬', image: '' },
+      bag: { icon: '🛍️', image: '' },
+      admin: { icon: '🔒', image: '' },
+      instagram: { icon: '📸', image: '' },
+      lgpd: { icon: '🛡️', image: '' },
+      security: { icon: '🔐', image: '' }
+    },
     admin_pin_hash: '',
     dpo_contact: 'privacidade@loja.com.br'
   };

@@ -300,6 +300,67 @@ const App = (() => {
   const CATEGORY_EMOJIS = ['🩴', '👕', '👟', '👗', '👜', '🧢', '🕶️', '🩳', '🧦', '💍', '🎁', '✨'];
   const BENEFIT_EMOJIS = ['💬', '👟', '🚚', '🛡️', '💳', '⚡', '🎁', '⭐', '🏷️', '❤️', '🔒', '✨'];
 
+  const SYSTEM_ICONS_META = [
+    { key: 'whatsapp', label: 'WhatsApp & Atendimento', where: 'Topo da vitrine, Rodapé e Menu Admin (Atendimento & Sistema)', defaultIcon: '💬' },
+    { key: 'bag', label: 'Sacola / Carrinho', where: 'Topo da vitrine do cliente', defaultIcon: '🛍️' },
+    { key: 'admin', label: 'Botão Admin (Acesso Restrito)', where: 'Topo da vitrine e Rodapé', defaultIcon: '🔒' },
+    { key: 'instagram', label: 'Instagram da Loja', where: 'Rodapé (Atendimento & Privacidade)', defaultIcon: '📸' },
+    { key: 'lgpd', label: 'Central LGPD & Criptografia', where: 'Rodapé (Atendimento & Privacidade)', defaultIcon: '🛡️' },
+    { key: 'security', label: 'Senha & Nuvem', where: 'Menu lateral do Admin (Atendimento & Sistema)', defaultIcon: '🔐' }
+  ];
+
+  function getSystemIcons() {
+    const saved = (state.settings && state.settings.system_icons && typeof state.settings.system_icons === 'object')
+      ? state.settings.system_icons
+      : {};
+    const merged = {};
+    SYSTEM_ICONS_META.forEach(meta => {
+      const cur = saved[meta.key] || {};
+      merged[meta.key] = {
+        icon: cur.icon || meta.defaultIcon,
+        image: cur.image || ''
+      };
+    });
+    return merged;
+  }
+
+  function renderSystemIconInner(key) {
+    const icons = getSystemIcons();
+    const item = icons[key] || { icon: '✨', image: '' };
+    if (item.image) {
+      return `<img src="${escapeHtml(item.image)}" alt="" />`;
+    }
+    return escapeHtml(item.icon || '✨');
+  }
+
+  function applySystemIcons() {
+    const s = state.settings;
+    const shape = s.system_icon_shape || 'circle';
+    const border = s.system_icon_border || 'soft';
+    const size = s.system_icon_size || 'md';
+
+    document.body.classList.remove(
+      'sys-shape-circle', 'sys-shape-squircle', 'sys-shape-square', 'sys-shape-frameless',
+      'sys-border-soft', 'sys-border-accent', 'sys-border-double', 'sys-border-glass', 'sys-border-none',
+      'sys-size-sm', 'sys-size-md', 'sys-size-lg'
+    );
+    document.body.classList.add(`sys-shape-${shape}`, `sys-border-${border}`, `sys-size-${size}`);
+
+    const domMap = [
+      ['nav-whatsapp-icon', 'whatsapp'],
+      ['nav-bag-icon', 'bag'],
+      ['nav-admin-icon', 'admin'],
+      ['footer-whatsapp-icon', 'whatsapp'],
+      ['footer-instagram-icon', 'instagram'],
+      ['footer-lgpd-icon', 'lgpd'],
+      ['footer-admin-icon', 'admin']
+    ];
+    domMap.forEach(([elId, key]) => {
+      const el = document.getElementById(elId);
+      if (el) el.innerHTML = renderSystemIconInner(key);
+    });
+  }
+
   function getBenefits() {
     if (Array.isArray(state.settings.benefits_items) && state.settings.benefits_items.length > 0) {
       return state.settings.benefits_items;
@@ -800,6 +861,7 @@ const App = (() => {
     if (toolbarFilters) toolbarFilters.classList.toggle('hidden', s.show_category_bar === false);
     if (benefitsBar) benefitsBar.classList.toggle('hidden', s.show_benefits_bar === false);
     renderBenefitsBar();
+    applySystemIcons();
     if (circlesSection) circlesSection.classList.toggle('hidden', s.show_category_circles === false);
     if (footerEl) footerEl.classList.toggle('hidden', s.show_footer === false);
 
@@ -2423,7 +2485,7 @@ const App = (() => {
     showToast('Sessão de administrador bloqueada com segurança.');
   }
 
-  const PERSONALIZE_TABS = ['identidade', 'visual', 'estrutura', 'categorias', 'beneficios'];
+  const PERSONALIZE_TABS = ['identidade', 'visual', 'estrutura', 'categorias', 'beneficios', 'system_icons'];
 
   const ADMIN_PAGE_META = {
     produtos: { icon: '📦', title: 'Produtos da Vitrine', sub: 'Cadastre, edite, organize fotos, tamanhos, preços e estoque dos produtos' },
@@ -2434,6 +2496,7 @@ const App = (() => {
     estrutura: { icon: '📐', title: 'Estrutura da Vitrine & Avisos', sub: 'Colunas da grade, formato das fotos, cantos, faixa de avisos e exibição de seções' },
     categorias: { icon: '🏷️', title: 'Departamentos, Molduras & Fotos', sub: 'Crie ou renomeie categorias e personalize molduras e fotos dos ícones' },
     beneficios: { icon: '✨', title: 'Faixa de Benefícios & Vantagens', sub: 'Personalize cartões, molduras, fotos, textos e ações dos benefícios da loja' },
+    system_icons: { icon: '🎛️', title: 'Ícones de Atendimento & Sistema', sub: 'Personalize molduras, bordas, tamanhos e fotos dos ícones da vitrine e do menu Admin' },
     whatsapp: { icon: '💬', title: 'WhatsApp & Informações de Contato', sub: 'Número de recebimento de pedidos, frase inicial, horário, cidade e Instagram' },
     seguranca: { icon: '🔐', title: 'Senha, Backup AES-256 & Nuvem', sub: 'Alteração de senha do administrador, Firebase, cópia de segurança e armazenamento' }
   };
@@ -2538,14 +2601,15 @@ const App = (() => {
                 ${navItem('estrutura', '📐', 'Estrutura & Avisos')}
                 ${navItem('categorias', '🏷️', 'Departamentos', categories.length)}
                 ${navItem('beneficios', '✨', 'Faixa de Benefícios', benefits.length)}
+                ${navItem('system_icons', '🎛️', 'Ícones & Molduras')}
               </div>
             </div>
 
             <div>
               <div class="admin-nav-group-title">Atendimento &amp; Sistema</div>
               <div class="admin-nav-list">
-                ${navItem('whatsapp', '💬', 'WhatsApp & Contato')}
-                ${navItem('seguranca', '🔐', 'Senha & Nuvem')}
+                ${navItem('whatsapp', `<span class="sys-icon-frame">${renderSystemIconInner('whatsapp')}</span>`, 'WhatsApp & Contato')}
+                ${navItem('seguranca', `<span class="sys-icon-frame">${renderSystemIconInner('security')}</span>`, 'Senha & Nuvem')}
               </div>
             </div>
           </nav>
@@ -4516,6 +4580,161 @@ const App = (() => {
           </div>
         ` : ''}
 
+        <!-- SUB-ABA 6: MOLDURAS & FOTOS DOS ÍCONES DE ATENDIMENTO & SISTEMA (VITRINE + ADMIN) -->
+        ${sub === 'system_icons' ? (() => {
+          const sysIcons = getSystemIcons();
+          return `
+            <div class="flex flex-col gap-4">
+              <!-- Prévia em Tempo Real -->
+              <div class="p-4 bg-tertiary rounded-xl" style="border: 1px solid var(--separator);">
+                <div class="text-subhead font-semibold" style="margin-bottom: 4px;">👁️ Prévia em Tempo Real</div>
+                <p class="text-caption1 text-secondary" style="margin-bottom: 12px;">
+                  Veja como os ícones aparecem no topo/rodapé da vitrine e na barra lateral em <strong>Atendimento &amp; Sistema</strong>:
+                </p>
+                <div class="sys-icons-preview-bar">
+                  ${SYSTEM_ICONS_META.map(meta => `
+                    <div class="sys-icons-preview-pill">
+                      <span class="sys-icon-frame">${renderSystemIconInner(meta.key)}</span>
+                      <span>${escapeHtml(meta.label.split(' ')[0])}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+
+              <!-- 1. Moldura, Borda e Tamanho dos Ícones -->
+              <div class="p-4 bg-tertiary rounded-xl" style="border: 1px solid var(--separator);">
+                <div class="text-subhead font-semibold" style="margin-bottom: 4px;">🖼️ Moldura &amp; Aparência dos Ícones</div>
+                <p class="text-caption1 text-secondary" style="margin-bottom: 14px;">
+                  Escolha o formato da moldura, o estilo da borda e o tamanho. As mudanças aparecem na hora!
+                </p>
+
+                <!-- Formato da Moldura -->
+                <div class="form-group">
+                  <label class="form-label">1. Formato da Moldura</label>
+                  <div class="option-tile-grid">
+                    <button type="button" class="option-tile ${(s.system_icon_shape || 'circle') === 'circle' ? 'active' : ''}" onclick="App.previewSetting('system_icon_shape', 'circle', true)">
+                      <span class="option-tile-icon">⭕</span>
+                      <span class="option-tile-title">Redondo</span>
+                      <span class="option-tile-desc">Círculo clássico</span>
+                    </button>
+                    <button type="button" class="option-tile ${s.system_icon_shape === 'squircle' ? 'active' : ''}" onclick="App.previewSetting('system_icon_shape', 'squircle', true)">
+                      <span class="option-tile-icon">🟦</span>
+                      <span class="option-tile-title">Arredondado</span>
+                      <span class="option-tile-desc">Estilo ícone Apple</span>
+                    </button>
+                    <button type="button" class="option-tile ${s.system_icon_shape === 'square' ? 'active' : ''}" onclick="App.previewSetting('system_icon_shape', 'square', true)">
+                      <span class="option-tile-icon">⬜</span>
+                      <span class="option-tile-title">Quadrado</span>
+                      <span class="option-tile-desc">Cantos retos</span>
+                    </button>
+                    <button type="button" class="option-tile ${s.system_icon_shape === 'frameless' ? 'active' : ''}" onclick="App.previewSetting('system_icon_shape', 'frameless', true)">
+                      <span class="option-tile-icon">✨</span>
+                      <span class="option-tile-title">Sem Moldura</span>
+                      <span class="option-tile-desc">Livre, sem caixa</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Estilo da Borda -->
+                <div class="form-group">
+                  <label class="form-label">2. Estilo da Borda / Moldura</label>
+                  <div class="option-tile-grid">
+                    <button type="button" class="option-tile ${(s.system_icon_border || 'soft') === 'soft' ? 'active' : ''}" onclick="App.previewSetting('system_icon_border', 'soft', true)">
+                      <span class="option-tile-icon">🔘</span>
+                      <span class="option-tile-title">Borda Sutil</span>
+                      <span class="option-tile-desc">Limpa padrão</span>
+                    </button>
+                    <button type="button" class="option-tile ${s.system_icon_border === 'accent' ? 'active' : ''}" onclick="App.previewSetting('system_icon_border', 'accent', true)">
+                      <span class="option-tile-icon">🔴</span>
+                      <span class="option-tile-title">Cor da Loja</span>
+                      <span class="option-tile-desc">Destaque colorido</span>
+                    </button>
+                    <button type="button" class="option-tile ${s.system_icon_border === 'double' ? 'active' : ''}" onclick="App.previewSetting('system_icon_border', 'double', true)">
+                      <span class="option-tile-icon">◎</span>
+                      <span class="option-tile-title">Borda Dupla</span>
+                      <span class="option-tile-desc">Anel estilo Story</span>
+                    </button>
+                    <button type="button" class="option-tile ${s.system_icon_border === 'glass' ? 'active' : ''}" onclick="App.previewSetting('system_icon_border', 'glass', true)">
+                      <span class="option-tile-icon">💧</span>
+                      <span class="option-tile-title">Liquid Glass</span>
+                      <span class="option-tile-desc">Vidro translúcido</span>
+                    </button>
+                    <button type="button" class="option-tile ${s.system_icon_border === 'none' ? 'active' : ''}" onclick="App.previewSetting('system_icon_border', 'none', true)">
+                      <span class="option-tile-icon">🚫</span>
+                      <span class="option-tile-title">Sem Borda</span>
+                      <span class="option-tile-desc">Apenas imagem/ícone</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Tamanho dos Ícones -->
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label">3. Tamanho dos Ícones</label>
+                  <div class="option-tile-grid">
+                    <button type="button" class="option-tile ${s.system_icon_size === 'sm' ? 'active' : ''}" onclick="App.previewSetting('system_icon_size', 'sm', true)">
+                      <span class="option-tile-title">Pequeno</span>
+                      <span class="option-tile-desc">Discreto (22px)</span>
+                    </button>
+                    <button type="button" class="option-tile ${(s.system_icon_size || 'md') === 'md' ? 'active' : ''}" onclick="App.previewSetting('system_icon_size', 'md', true)">
+                      <span class="option-tile-title">Médio</span>
+                      <span class="option-tile-desc">Equilibrado (26px)</span>
+                    </button>
+                    <button type="button" class="option-tile ${s.system_icon_size === 'lg' ? 'active' : ''}" onclick="App.previewSetting('system_icon_size', 'lg', true)">
+                      <span class="option-tile-title">Grande</span>
+                      <span class="option-tile-desc">Destaque (32px)</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 2. Fotos e Emojis de Cada Ícone (Vitrine + Menu Admin) -->
+              <div class="flex flex-col gap-2">
+                <div class="text-subhead font-semibold">📷 Fotos e Emojis de Cada Ícone (Vitrine + Admin)</div>
+                ${SYSTEM_ICONS_META.map(meta => {
+                  const item = sysIcons[meta.key] || { icon: meta.defaultIcon, image: '' };
+                  return `
+                    <div class="p-3 bg-tertiary rounded-xl" style="border: 1px solid var(--separator);">
+                      <div class="flex items-center gap-3 flex-wrap">
+                        <div class="cat-admin-media-preview">
+                          ${item.image
+                            ? `<img src="${escapeHtml(item.image)}" alt="${escapeHtml(meta.label)}" />`
+                            : escapeHtml(item.icon || meta.defaultIcon)}
+                        </div>
+                        <div style="flex: 1; min-width: 180px;">
+                          <div class="text-subhead font-semibold">${escapeHtml(meta.label)}</div>
+                          <div class="text-caption1 text-secondary" style="margin-bottom: 8px;">Aparece em: ${escapeHtml(meta.where)}</div>
+                          <div class="flex items-center gap-2 flex-wrap">
+                            <label class="hig-btn hig-btn-secondary hig-btn-sm cursor-pointer">
+                              📷 ${item.image ? 'Trocar Foto' : 'Colocar Foto'}
+                              <input type="file" accept="image/*" style="display: none;" onchange="App.handleSystemIconImageUpload(event, '${meta.key}')" />
+                            </label>
+                            ${item.image ? `
+                              <button type="button" class="hig-btn hig-btn-destructive hig-btn-sm" onclick="App.clearSystemIconImage('${meta.key}')">
+                                Usar Emoji
+                              </button>
+                            ` : ''}
+                            <div class="flex items-center gap-1">
+                              <span class="text-caption2 text-secondary">Emoji:</span>
+                              <input
+                                type="text"
+                                class="form-input text-center"
+                                style="width: 56px; min-height: 34px; padding: 4px;"
+                                value="${escapeHtml(item.icon || meta.defaultIcon)}"
+                                onchange="App.updateSystemIconEmoji('${meta.key}', this.value)"
+                                aria-label="Emoji para ${escapeHtml(meta.label)}"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        })() : ''}
+
         <!-- Botão Global de Salvar -->
         <div style="margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--separator);">
           <button type="button" class="hig-btn hig-btn-primary w-full" onclick="App.handleSavePersonalization()">
@@ -5776,6 +5995,40 @@ service cloud.firestore {
     showToast(`Benefício "${title}" adicionado! Clique em "Salvar Todas as Alterações" para gravar.`);
   }
 
+  async function handleSystemIconImageUpload(event, key) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 180, 0.80);
+      const icons = getSystemIcons();
+      icons[key] = { ...(icons[key] || { icon: '✨' }), image: dataUrl };
+      state.settings.system_icons = icons;
+      applySystemIcons();
+      renderAdminDashboard();
+      showToast('Foto do ícone atualizada! Clique em "Salvar Todas as Alterações" no final para gravar.');
+    } catch {
+      showToast('Erro ao carregar foto do ícone.');
+    }
+  }
+
+  function clearSystemIconImage(key) {
+    const icons = getSystemIcons();
+    icons[key] = { ...(icons[key] || { icon: '✨' }), image: '' };
+    state.settings.system_icons = icons;
+    applySystemIcons();
+    renderAdminDashboard();
+    showToast('Foto removida! Voltando ao emoji.');
+  }
+
+  function updateSystemIconEmoji(key, val) {
+    const icons = getSystemIcons();
+    const meta = SYSTEM_ICONS_META.find(m => m.key === key);
+    icons[key] = { ...(icons[key] || {}), icon: (val || '').trim() || (meta ? meta.defaultIcon : '✨') };
+    state.settings.system_icons = icons;
+    applySystemIcons();
+    renderAdminDashboard();
+  }
+
   async function resetAppearanceDefaults() {
     if (!confirm('Deseja restaurar as cores, layout, fontes e aparência para o padrão inicial Apple HIG? (Seu WhatsApp e seus produtos cadastrados serão mantidos!)')) {
       return;
@@ -6213,6 +6466,9 @@ service cloud.firestore {
     handleNewBenefitImageUpload,
     pickNewBenefitEmoji,
     addNewBenefit,
+    handleSystemIconImageUpload,
+    clearSystemIconImage,
+    updateSystemIconEmoji,
     resetAppearanceDefaults,
     handleSavePersonalization,
     handleUpdateAdminPin,
